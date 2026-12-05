@@ -75,6 +75,7 @@ import com.surveycontroller.android.data.QuestionConfigDraft
 import com.surveycontroller.android.data.supportsBulkDimension
 import com.surveycontroller.android.provider.SurveyProviderType
 import com.surveycontroller.android.ui.MainViewModel
+import com.surveycontroller.android.ui.WorkbenchState
 import com.surveycontroller.android.ui.components.StudioCard
 import com.surveycontroller.android.ui.components.StudioHeading
 import com.surveycontroller.android.ui.components.StudioTopBar
@@ -99,6 +100,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
     val state by viewModel.workbench.collectAsState()
     val draft = state.draft
     var section by rememberSaveable { mutableStateOf(ConfigSection.QUESTIONS) }
+    val preflight = if (section == ConfigSection.CHECK) rememberPreflight(viewModel, state) else null
     var typeFilter by rememberSaveable { mutableStateOf<QuestionEntryType?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var showingRehearsal by remember { mutableStateOf(false) }
@@ -149,6 +151,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
                             ) { Text("离线试跑") }
                             Button(
                                 onClick = if (section == ConfigSection.CHECK) onRun else { { section = ConfigSection.CHECK } },
+                                enabled = section != ConfigSection.CHECK || preflight?.canStart == true,
                                 modifier = Modifier.weight(1.3f).height(48.dp),
                                 shape = MaterialTheme.shapes.medium,
                             ) {
@@ -238,7 +241,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item { StudioHeading("配置检查", "检查问卷配置，或先生成离线样例。") }
-                        item { PreflightCard(viewModel, editableQuestions, jumpToQuestion) }
+                        item { preflight?.let { PreflightCard(it, state.error, editableQuestions, jumpToQuestion) } }
                         item { SurveyOverviewCard(draft, viewModel) }
                         item { ConfigIoRow(viewModel) }
                     }
@@ -249,11 +252,10 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
 }
 
 @Composable
-private fun PreflightCard(viewModel: MainViewModel, editableQuestions: Set<Int>, onEditQuestion: (Int) -> Unit) {
-    val state by viewModel.workbench.collectAsState()
+private fun rememberPreflight(viewModel: MainViewModel, state: WorkbenchState): ConfigPreflight.Result? {
     val settings by viewModel.settingsStore.settings.collectAsState(initial = com.surveycontroller.android.data.SettingsStore.Settings())
-    val draft = state.draft ?: return
-    val result = remember(
+    val draft = state.draft ?: return null
+    return remember(
         draft,
         state.reverseFillEnabled,
         state.reverseFillSampleCount,
@@ -287,7 +289,16 @@ private fun PreflightCard(viewModel: MainViewModel, editableQuestions: Set<Int>,
             ),
         )
     }
-    val externalError = state.error
+}
+
+@Composable
+private fun PreflightCard(
+    result: ConfigPreflight.Result,
+    runtimeError: String?,
+    editableQuestions: Set<Int>,
+    onEditQuestion: (Int) -> Unit,
+) {
+    val externalError = runtimeError
         ?.takeIf { it.isNotBlank() }
         ?.takeUnless { it.startsWith("启动预检未通过") }
     var expanded by remember { mutableStateOf(false) }

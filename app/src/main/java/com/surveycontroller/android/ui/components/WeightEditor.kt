@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Balance
@@ -22,11 +23,18 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +55,7 @@ fun WeightEditor(
     previewPrefix: String = "",
 ) {
     val normalized = normalizeTo100(weights)
+    val focus = LocalFocusManager.current
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { DistributionBar(normalized) }
@@ -58,6 +67,12 @@ fun WeightEditor(
 
         labels.forEachIndexed { i, label ->
             val pct = normalized.getOrElse(i) { 0 }
+            var draft by rememberSaveable { mutableStateOf<String?>(null) }
+            val commit = {
+                val value = draft?.let(::committedWeightInput)
+                draft = null
+                if (value != null) onChange(redistribute(normalized, i, value))
+            }
             Column(Modifier.fillMaxWidth().padding(vertical = 1.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -77,27 +92,36 @@ fun WeightEditor(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Slider(
                         value = pct.toFloat().coerceIn(0f, 100f),
-                        onValueChange = { v -> onChange(redistribute(normalized, i, v.roundToInt(), emptySet())) },
+                        onValueChange = { value ->
+                            draft = null
+                            onChange(redistribute(normalized, i, value.roundToInt()))
+                        },
                         valueRange = 0f..100f,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
-                        value = pct.toString(),
-                        onValueChange = { s ->
-                            val v = s.filter { it.isDigit() }.take(3).toIntOrNull()?.coerceIn(0, 100) ?: 0
-                            onChange(redistribute(normalized, i, v, emptySet()))
+                        value = draft ?: pct.toString(),
+                        onValueChange = { input ->
+                            val digits = input.filter(Char::isDigit).take(3)
+                            draft = digits
+                            val value = digits.toIntOrNull()
+                            if (value != null && value in 0..100) onChange(redistribute(normalized, i, value))
                         },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { commit(); focus.clearFocus() }),
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                         suffix = { Text("%", style = MaterialTheme.typography.labelSmall) },
-                        modifier = Modifier.width(96.dp).padding(start = 8.dp),
+                        modifier = Modifier.width(96.dp).padding(start = 8.dp).onFocusChanged { if (!it.isFocused) commit() },
                     )
                 }
             }
         }
     }
 }
+
+internal fun committedWeightInput(input: String): Int? =
+    input.toIntOrNull()?.coerceIn(0, 100)
 
 @Composable
 private fun DistributionBar(values: List<Int>) {

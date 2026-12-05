@@ -1,11 +1,20 @@
 package com.surveycontroller.android.ui
 
+import com.surveycontroller.android.ui.components.committedWeightInput
 import com.surveycontroller.android.ui.components.normalizeTo100
 import com.surveycontroller.android.ui.components.redistribute
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class RatioSlidersTest {
+
+    @Test
+    fun weight_commit_clamps_out_of_range_values_and_preserves_empty_input() {
+        assertEquals(100, committedWeightInput("179"))
+        assertEquals(0, committedWeightInput("0"))
+        assertEquals(79, committedWeightInput("79"))
+        assertEquals(null, committedWeightInput(""))
+    }
 
     @Test
     fun redistribute_keeps_total_100() {
