@@ -4,6 +4,9 @@ import com.surveycontroller.android.core.engine.RunEngine
 import com.surveycontroller.android.core.engine.RunStatus
 import com.surveycontroller.android.core.model.ExecutionConfig
 import com.surveycontroller.android.core.network.SurveySubmitTransportError
+import com.surveycontroller.android.core.questions.ReverseFillAnswer
+import com.surveycontroller.android.core.reverse_fill.ReverseFillSample
+import com.surveycontroller.android.core.reverse_fill.ReverseFillSpec
 import com.surveycontroller.android.provider.SubmitResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -85,6 +88,35 @@ class RunEngineTest {
         assertEquals(10, attempts.get())
         assertEquals(2, progress.success)
         assertEquals(8, progress.failureReasons["提交结果不确定"])
+    }
+
+    @Test
+    fun unknown_result_does_not_requeue_reverse_fill_row() = runBlocking {
+        val attempts = AtomicInteger()
+        val spec = ReverseFillSpec(
+            format = "auto",
+            totalSamples = 2,
+            samples = listOf(
+                ReverseFillSample(2, mapOf(1 to ReverseFillAnswer(kind = "text", textValues = listOf("第一行")))),
+                ReverseFillSample(3, mapOf(1 to ReverseFillAnswer(kind = "text", textValues = listOf("第二行")))),
+            ),
+        )
+        val engine = RunEngine(submit = { _, state, worker, _, _ ->
+            val value = state.reverseFillResolver?.resolve(1, worker)?.textValues?.single()
+            if (attempts.incrementAndGet() == 1) {
+                assertEquals("第一行", value)
+                SubmitResult.Unknown("响应中断")
+            } else {
+                assertEquals("第二行", value)
+                SubmitResult.Success
+            }
+        })
+
+        engine.start(config(target = 1, workers = 1), this, reverseFillSpec = spec)
+        val progress = withTimeout(5000) { engine.progress.first { it.status == RunStatus.FINISHED } }
+        assertEquals(2, attempts.get())
+        assertEquals(1, progress.success)
+        assertEquals(1, progress.failureReasons["提交结果不确定"])
     }
 
     @Test
