@@ -30,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -75,6 +76,8 @@ class RunEngine internal constructor(
 
     private companion object {
         const val MAX_WORKERS = 16
+        const val UNKNOWN_SUBMISSION_LIMIT = 5
+        const val UNKNOWN_SUBMISSION_LABEL = "提交结果不确定"
     }
 
     private val _progress = MutableStateFlow(RunProgress())
@@ -92,6 +95,8 @@ class RunEngine internal constructor(
     private val failureReasons = ConcurrentHashMap<String, Int>()
     private val proxyUnavailableCount = AtomicInteger(0)
     private val aiFailureCount = AtomicInteger(0)
+    private val submissionOutcomeLock = Any()
+    private var consecutiveUnknownSubmissions = 0
 
     private fun setSlot(name: String, step: String, running: Boolean) {
         val prev = slotStatuses[name] ?: SlotStatus(name)
@@ -142,6 +147,7 @@ class RunEngine internal constructor(
         val jointPlan = if (config.reliabilityModeEnabled) JointOptimizer.build(config) else null
         val sampleByThread = ConcurrentHashMap<String, Int>()
         val sampleCounter = AtomicInteger(0)
+        val reusableJointSamples = ConcurrentLinkedQueue<Int>()
         if (jointPlan != null) {
             state.samplePlanProvider = object : SamplePlanProvider {
                 override fun planFor(threadName: String): PsychoPlanLookup? {
@@ -178,6 +184,7 @@ class RunEngine internal constructor(
         failureReasons.clear()
         proxyUnavailableCount.set(0)
         aiFailureCount.set(0)
+        consecutiveUnknownSubmissions = 0
         (1..workerCount).forEach { slotStatuses["Slot-$it"] = SlotStatus("Slot-$it") }
         _progress.value = RunProgress(RunStatus.RUNNING, target, 0, 0, "运行中", slotStatuses = slotStatuses.toMap())
 
@@ -185,7 +192,7 @@ class RunEngine internal constructor(
             try {
                 coroutineScope {
                     for (slot in 1..workerCount) {
-                        launch { runWorker("Slot-$slot", config, state, target, workerCount, claimed, proxyPool, jointPlan, sampleByThread, sampleCounter) }
+                        launch { runWorker("Slot-$slot", config, state, target, workerCount, claimed, proxyPool, jointPlan, sampleByThread, sampleCounter, reusableJointSamples) }
                     }
                 }
             } catch (error: CancellationException) {
@@ -209,11 +216,12 @@ class RunEngine internal constructor(
         jointPlan: JointOptimizer.AnswerPlan?,
         sampleByThread: ConcurrentHashMap<String, Int>,
         sampleCounter: AtomicInteger,
+        reusableJointSamples: ConcurrentLinkedQueue<Int>,
     ) {
         while (claimSubmission(state, target, claimed)) {
             // 预约心理测量样本与反向填充样本
             if (jointPlan != null && sampleByThread[name] == null) {
-                sampleByThread[name] = sampleCounter.getAndIncrement()
+                sampleByThread[name] = reusableJointSamples.poll() ?: sampleCounter.getAndIncrement()
             }
             val reverseOk = reverseRuntime?.reserve(name) ?: true
             if (!reverseOk) {
@@ -277,19 +285,29 @@ class RunEngine internal constructor(
                     break
                 }
                 is SubmitResult.Unknown -> {
-                    sampleByThread.remove(name)
+                    sampleByThread.remove(name)?.let(reusableJointSamples::add)
+                    reverseRuntime?.discard(name, requeue = false)
                     state.discardPendingDistribution(name)
                     slotResult(name, false)
-                    state.incrementFail()
-                    failureReasons.merge("提交结果不确定", 1, Int::plus)
-                    setSlot(name, "提交结果不确定", running = false)
-                    stopWithReason(
-                        state,
-                        "提交结果不确定，请核对服务器记录后再运行：${result.message}",
-                        category = "submission_result_unknown",
-                        failureReason = "submission_result_unknown",
-                    )
-                    break
+                    failureReasons.merge(UNKNOWN_SUBMISSION_LABEL, 1, Int::plus)
+                    setSlot(name, "$UNKNOWN_SUBMISSION_LABEL，本份已丢弃", running = false)
+                    synchronized(submissionOutcomeLock) {
+                        if (!stopFlag.value) {
+                            consecutiveUnknownSubmissions++
+                            if (consecutiveUnknownSubmissions == UNKNOWN_SUBMISSION_LIMIT) {
+                                stopWithReason(
+                                    state,
+                                    "连续 $UNKNOWN_SUBMISSION_LIMIT 份提交结果不确定，任务停止：${result.message}",
+                                    category = "submission_result_unknown",
+                                    failureReason = "submission_result_unknown",
+                                )
+                            }
+                        }
+                    }
+                    releaseClaim(claimed)
+                    log("[$name] $UNKNOWN_SUBMISSION_LABEL，本份已丢弃：${result.message}")
+                    publish(state, target, RunStatus.RUNNING)
+                    if (stopFlag.value) break
                 }
                 is SubmitResult.ProxyFailure -> {
                     releaseClaim(claimed)
@@ -308,10 +326,13 @@ class RunEngine internal constructor(
                     publish(state, target, RunStatus.RUNNING)
                 }
                 is SubmitResult.Success -> {
-                    state.resetFail()
+                    val n = synchronized(submissionOutcomeLock) {
+                        consecutiveUnknownSubmissions = 0
+                        state.resetFail()
+                        state.incrementSuccess()
+                    }
                     proxyUnavailableCount.set(0)
                     aiFailureCount.set(0)
-                    val n = state.incrementSuccess()
                     admissionsChanged.update { it + 1 }
                     proxy?.let { proxyPool?.markSuccess(it) }
                     sampleByThread.remove(name)
@@ -503,7 +524,7 @@ class RunEngine internal constructor(
             },
             target = target,
             success = state.curNum,
-            fail = state.curFail,
+            fail = state.curFail + (failureReasons[UNKNOWN_SUBMISSION_LABEL] ?: 0),
             message = message.ifEmpty { _progress.value.message },
             recentLogs = snapshotLogs(),
             slotStatuses = slotStatuses.toMap(),

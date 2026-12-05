@@ -7,6 +7,7 @@ import com.surveycontroller.android.core.network.SurveySubmitTransportError
 import com.surveycontroller.android.provider.SubmitResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -55,7 +56,7 @@ class RunEngineTest {
     }
 
     @Test
-    fun unknown_result_stops_without_retrying() = runBlocking {
+    fun stops_at_five_consecutive_unknown_results() = runBlocking {
         val attempts = AtomicInteger()
         val engine = RunEngine(submit = { _, _, _, _, _ ->
             attempts.incrementAndGet()
@@ -64,8 +65,42 @@ class RunEngineTest {
 
         engine.start(config(target = 2, workers = 1), this)
         val progress = withTimeout(5000) { engine.progress.first { it.status == RunStatus.FAILED } }
-        assertEquals(1, attempts.get())
-        assertEquals(1, progress.failureReasons["提交结果不确定"])
+        assertEquals(5, attempts.get())
+        assertEquals(5, progress.failureReasons["提交结果不确定"])
+        assertEquals(5, progress.fail)
+    }
+
+    @Test
+    fun confirmed_success_resets_the_unknown_result_streak() = runBlocking {
+        val attempts = AtomicInteger()
+        val engine = RunEngine(submit = { _, _, _, _, _ ->
+            when (attempts.incrementAndGet()) {
+                5, 10 -> SubmitResult.Success
+                else -> SubmitResult.Unknown("连接中断")
+            }
+        })
+
+        engine.start(config(target = 2, workers = 1).copy(stopOnFailEnabled = true, failThreshold = 1), this)
+        val progress = withTimeout(5000) { engine.progress.first { it.status == RunStatus.FINISHED } }
+        assertEquals(10, attempts.get())
+        assertEquals(2, progress.success)
+        assertEquals(8, progress.failureReasons["提交结果不确定"])
+    }
+
+    @Test
+    fun unknown_limit_is_shared_across_workers() = runBlocking {
+        val attempts = AtomicInteger()
+        val engine = RunEngine(submit = { _, _, _, _, _ ->
+            attempts.incrementAndGet()
+            delay(5)
+            SubmitResult.Unknown("连接中断")
+        })
+
+        engine.start(config(target = 10, workers = 2), this)
+        val progress = withTimeout(5000) { engine.progress.first { it.status == RunStatus.FAILED } }
+        assertEquals(true, attempts.get() in 5..6)
+        assertEquals(attempts.get(), progress.failureReasons["提交结果不确定"])
+        assertEquals(0, progress.success)
     }
 
     private fun config(target: Int, workers: Int): ExecutionConfig = ExecutionConfig(
