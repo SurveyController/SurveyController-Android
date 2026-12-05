@@ -301,28 +301,30 @@ class TencentProvider(
     private fun normalizeMatchText(value: String): String =
         value.filterNot { it.isWhitespace() }
 
-    /** 按腾讯格式编码答案，可能产出多条（矩阵每行一条）。 */
     internal fun encodeAnswer(rawQ: JSONObject, action: AnswerAction): List<JSONObject> {
         val providerType = rawQ.optString("type").trim()
         val providerTypeKey = providerType.lowercase()
         val qid = requiredQuestionId(rawQ, action)
         return when {
             action.kind == "text" || providerTypeKey in textLikeTypes -> {
-                val text = action.textValues.filter { it.isNotBlank() }.joinToString("\n")
+                val text = action.textValues.map(String::trim).filter(String::isNotEmpty).joinToString("\n")
                 if (text.isBlank()) error("腾讯问卷第${action.questionNum}题没有生成填空答案")
                 listOf(JSONObject().put("id", qid).put("type", providerType.ifEmpty { "text" }).put("text", text))
             }
             providerTypeKey in scoreTypes -> {
-                val items = optionItems(rawQ)
-                if (items.isEmpty()) error("腾讯问卷第${action.questionNum}题没有可提交的评分选项")
-                val idx = (action.scalarValue ?: action.selectedIndices.firstOrNull() ?: -1)
-                if (idx < 0 || idx >= items.size) error("腾讯问卷第${action.questionNum}题没有生成评分答案")
-                val score = items[idx].optString("text")
-                    .ifBlank { items[idx].optString("id") }
-                    .ifBlank { idx.toString() }
-                listOf(JSONObject().put("id", "$qid-$score").put("type", providerType).put("answer", score))
+                val scores = TencentApi.scoreLabels(rawQ)
+                val index = action.scalarValue ?: action.selectedIndices.firstOrNull() ?: -1
+                val score = scores.getOrNull(index) ?: error("腾讯问卷第${action.questionNum}题没有生成评分答案")
+                listOf(JSONObject().put("id", qid).put("type", providerType).put("text", score))
             }
-            action.kind == "matrix" || providerTypeKey.startsWith("matrix_") -> encodeMatrix(rawQ, action)
+            providerTypeKey == "matrix_radio" || providerTypeKey == "matrix_star" -> listOf(encodeMatrix(rawQ, action))
+            providerTypeKey == "chained_selects" -> {
+                val paths = TencentApi.chainedPaths(rawQ)
+                val path = action.selectedIndices.singleOrNull()?.let(paths::getOrNull)
+                    ?: error("腾讯问卷第${action.questionNum}题没有生成有效的联动选项路径")
+                listOf(JSONObject().put("id", qid).put("type", providerType)
+                    .put("id_list", JSONArray(path.ids)).put("text_list", JSONArray(path.labels)))
+            }
             else -> listOf(encodeChoice(rawQ, action, qid, providerType, providerTypeKey))
         }
     }
@@ -349,18 +351,10 @@ class TencentProvider(
         if (providerTypeKey in singleChoiceTypes && selected.size != 1) {
             error("腾讯问卷第${action.questionNum}题单选/下拉只能提交一个选项")
         }
-        val selectedSet = selected.toSet()
+        val invalid = items.indexOfFirst { it.optString("id").isBlank() }
+        if (invalid >= 0) error("腾讯问卷第${action.questionNum}题第${invalid + 1}个选项缺少选项 id")
         val options = JSONArray()
-        items.forEachIndexed { index, opt ->
-            val optionId = opt.optString("id").trim()
-            if (optionId.isEmpty()) error("腾讯问卷第${action.questionNum}题第${index + 1}个选项缺少选项 id")
-            options.put(
-                JSONObject()
-                    .put("id", optionId)
-                    .put("text", opt.optString("text").trim())
-                    .put("checked", if (index in selectedSet) 1 else 0),
-            )
-        }
+        selected.sorted().forEach { options.put(checkedOption(items[it])) }
         val blanks = encodeOptionFillBlanks(rawQ, action, items)
         return JSONObject().put("id", qid).put("type", providerType).put("blanks", blanks).put("options", options)
     }
@@ -410,49 +404,42 @@ class TencentProvider(
         return result
     }
 
-    internal fun encodeMatrix(rawQ: JSONObject, action: AnswerAction): List<JSONObject> {
+    private fun encodeMatrix(rawQ: JSONObject, action: AnswerAction): JSONObject {
         val rows = rawQ.optJSONArray("sub_titles")
-        val qid = requiredQuestionId(rawQ, action)
-        val providerType = rawQ.optString("type").trim()
-        val template = optionItems(rawQ)
-        if (rows == null || rows.length() == 0) error("腾讯问卷第${action.questionNum}题没有生成矩阵答案")
-        if (template.isEmpty()) error("腾讯问卷第${action.questionNum}题没有可提交的矩阵列")
-        val result = mutableListOf<JSONObject>()
-        for (rowIndex in 0 until rows.length()) {
-            val row = rows.optJSONObject(rowIndex) ?: continue
-            val selectedIndex = action.matrixIndices.getOrElse(rowIndex) { -1 }
-            if (selectedIndex < 0 || selectedIndex >= template.size) {
-                error("腾讯问卷第${action.questionNum}题第${rowIndex + 1}行没有生成矩阵答案")
-            }
-            val selectedOption = template[selectedIndex]
-            val rowId = row.optString("id").trim()
-            val compositeId: String
-            if (providerType == "matrix_radio") {
-                if (rowId.isEmpty()) error("腾讯问卷第${action.questionNum}题第${rowIndex + 1}行缺少矩阵行 id")
-                val optionId = selectedOption.optString("id").trim()
-                if (optionId.isEmpty()) error("腾讯问卷第${action.questionNum}题第${rowIndex + 1}行缺少矩阵列 id")
-                compositeId = "${qid}_${rowId}_$optionId"
-            } else {
-                if (rowId.isEmpty()) error("腾讯问卷第${action.questionNum}题第${rowIndex + 1}行缺少矩阵行 id")
-                val score = selectedOption.optString("text").ifBlank { (selectedIndex + 1).toString() }
-                compositeId = "$qid-$rowId-$score"
-            }
-            result.add(JSONObject().put("id", compositeId).put("type", providerType).put("answer", "on"))
+        val id = requiredQuestionId(rawQ, action)
+        val type = rawQ.optString("type").trim()
+        val choices = if (type == "matrix_radio") optionItems(rawQ) else emptyList()
+        val scores = if (type == "matrix_star") TencentApi.scoreLabels(rawQ) else emptyList()
+        val label = "腾讯问卷第${action.questionNum}题"
+        if (choices.isEmpty() && scores.isEmpty()) error("$label 没有可提交的矩阵列")
+        if (rows == null || rows.length() == 0 || rows.length() != action.matrixIndices.size) {
+            error("$label 没有生成完整的矩阵答案")
         }
-        if (result.isEmpty()) error("腾讯问卷第${action.questionNum}题没有生成矩阵答案")
-        return result
+        val groups = JSONArray()
+        action.matrixIndices.forEachIndexed { rowIndex, index ->
+            val rowLabel = "${label}第${rowIndex + 1}行"
+            val rowId = rows.optJSONObject(rowIndex)?.optString("id")?.trim().orEmpty()
+            if (rowId.isEmpty()) error("$rowLabel 缺少矩阵行 id")
+            val group = JSONObject().put("id", rowId)
+            if (type == "matrix_radio") {
+                val choice = choices.getOrNull(index) ?: error("$rowLabel 没有生成矩阵答案")
+                if (choice.optString("id").isBlank()) error("$rowLabel 缺少矩阵列 id")
+                group.put("options", JSONArray().put(checkedOption(choice)))
+            } else {
+                group.put("text", scores.getOrNull(index) ?: error("$rowLabel 没有生成矩阵答案"))
+            }
+            groups.put(group)
+        }
+        return JSONObject().put("id", id).put("type", type).put("groups", groups)
     }
 
+    private fun checkedOption(option: JSONObject): JSONObject = JSONObject()
+        .put("id", option.optString("id").trim())
+        .put("text", option.optString("text").trim())
+        .put("checked", 1)
+
     private fun optionItems(rawQ: JSONObject): List<JSONObject> {
-        rawQ.optJSONArray("options")?.let { arr ->
-            return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
-        }
-        val providerType = rawQ.optString("type").trim()
-        if (providerType !in listOf("star", "nps", "matrix_star")) return emptyList()
-        val count = rawQ.optInt("star_num", 0)
-        if (count <= 0) return emptyList()
-        val start = if (rawQ.has("star_begin_num")) rawQ.optInt("star_begin_num")
-        else if (providerType == "nps") 0 else 1
-        return (0 until count).map { JSONObject().put("id", "").put("text", (start + it).toString()) }
+        val options = rawQ.optJSONArray("options") ?: return emptyList()
+        return (0 until options.length()).mapNotNull(options::optJSONObject)
     }
 }

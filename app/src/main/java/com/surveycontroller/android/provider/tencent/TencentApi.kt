@@ -24,12 +24,10 @@ object TencentApi {
     val providerTypeToInternal = mapOf(
         "radio" to "3", "checkbox" to "4", "select" to "7",
         "text" to "1", "textarea" to "1", "number" to "1", "nps" to "5", "star" to "5",
-        "matrix_radio" to "6", "matrix_star" to "6",
+        "matrix_radio" to "6", "matrix_star" to "6", "chained_selects" to "7",
     )
-    val supportedTypes = setOf(
-        "radio", "checkbox", "select", "text", "textarea", "number",
-        "nps", "star", "matrix_radio", "matrix_star",
-    )
+    val supportedTypes = providerTypeToInternal.keys
+
     fun extractIdentifiers(url: String): Pair<String, String> {
         val m = urlRe.find(url.trim()) ?: error("腾讯问卷链接格式无效，请确认链接完整且公开可访问")
         return m.groupValues[1] to m.groupValues[2]
@@ -92,6 +90,7 @@ object TencentApi {
             if (!isDescription) num++
             val supported = providerType in supportedTypes
             val internal = if (isDescription) "0" else providerTypeToInternal[providerType] ?: "0"
+            val pathLevels = if (providerType == "chained_selects") chainedLevels(q) else null
             val optionTexts = buildOptionTexts(q, providerType)
             val rowTexts = buildRowTexts(q)
             val fillableOptions = buildFillableOptionIndices(q, providerType)
@@ -110,7 +109,8 @@ object TencentApi {
                     providerQuestionId = q.optString("id").trim(),
                     providerPageId = q.optString("page_id").trim(),
                     providerType = providerType,
-                    options = optionTexts.size.coerceAtLeast(if (rowTexts.isNotEmpty()) optionTexts.size else 0),
+                    providerPageRaw = pathLevels?.let { mapOf("page" to pageKey(q), "levels" to it) },
+                    options = optionTexts.size,
                     rows = rowTexts.size.coerceAtLeast(1),
                     optionTexts = optionTexts,
                     rowTexts = rowTexts,
@@ -136,20 +136,59 @@ object TencentApi {
         return mergeSamePageDescriptions(all)
     }
 
-    private fun buildOptionTexts(q: JSONObject, providerType: String): List<String> {
-        if (providerType in listOf("nps", "star")) {
-            val start = q.optInt("star_begin_num", 0)
-            val count = q.optInt("star_num", 0).coerceAtLeast(0)
-            return (0 until count).map { (start + it).toString() }
+    internal fun scoreLabels(question: JSONObject): List<String> {
+        val start = question.optInt("star_begin_num", if (question.optString("type") == "nps") 0 else 1)
+        val count = question.optInt("star_num")
+        if (count !in 1..10_000 || start.toLong() + count - 1 > Int.MAX_VALUE) return emptyList()
+        val labels = List(count) { (start + it).toString() }
+        return if (truthy(question.opt("revert_sort"))) labels.reversed() else labels
+    }
+
+    internal data class ChainedPath(val ids: List<String>, val labels: List<String>)
+
+    internal fun chainedPaths(question: JSONObject): List<ChainedPath> {
+        val paths = mutableListOf<ChainedPath>()
+
+        fun visit(groups: JSONArray?, ids: List<String>, labels: List<String>) {
+            require(groups != null && groups.length() > 0) { "腾讯问卷联动题缺少选项" }
+            val seen = mutableSetOf<String>()
+            for (index in 0 until groups.length()) {
+                val node = groups.optJSONArray(index)
+                require(node != null && node.length() in 2..3) { "腾讯问卷联动选项节点格式无效" }
+                val id = node.opt(0) as? String
+                val label = node.opt(1) as? String
+                require(!id.isNullOrBlank() && seen.add(id) && !label.isNullOrBlank()) {
+                    "腾讯问卷联动选项 ID 或文本无效"
+                }
+                val nextIds = ids + id
+                val nextLabels = labels + label
+                if (node.length() == 2) {
+                    paths.add(ChainedPath(nextIds, nextLabels))
+                } else {
+                    visit(node.optJSONArray(2), nextIds, nextLabels)
+                }
+            }
         }
-        if (providerType == "matrix_star") {
-            val count = q.optInt("star_num", 0).coerceAtLeast(0)
-            return (0 until count).map { (it + 1).toString() }
+
+        visit(question.optJSONArray("groups"), emptyList(), emptyList())
+        return paths
+    }
+
+    private fun chainedLevels(question: JSONObject): List<String> {
+        val levels = question.optJSONArray("levels")
+        require(levels != null && levels.length() > 0) { "腾讯问卷联动题缺少级别标题" }
+        return List(levels.length()) { index ->
+            levels.opt(index) as? String ?: error("腾讯问卷联动题级别标题无效")
+        }
+    }
+
+    private fun buildOptionTexts(q: JSONObject, providerType: String): List<String> {
+        if (providerType in setOf("nps", "star", "matrix_star")) return scoreLabels(q)
+        if (providerType == "chained_selects") {
+            return chainedPaths(q).map { path -> path.labels.joinToString(" / ") { normalizeText(it) } }
         }
         val options = q.optJSONArray("options") ?: return emptyList()
-        return (0 until options.length()).map {
-            normalizeOptionText(options.optJSONObject(it)?.optString("text") ?: "")
-        }
+        return List(options.length()) { normalizeOptionText(options.optJSONObject(it)?.optString("text")) }
     }
 
     private fun buildRowTexts(q: JSONObject): List<String> {
@@ -157,7 +196,7 @@ object TencentApi {
         val result = mutableListOf<String>()
         for (i in 0 until rows.length()) {
             val t = normalizeText(rows.optJSONObject(i)?.optString("text") ?: "")
-            if (t.isNotEmpty()) result.add(t)
+            result.add(t)
         }
         return result
     }
@@ -248,6 +287,7 @@ object TencentApi {
 
         val options = q.optJSONArray("options")
         if (options != null) {
+            val pathLevels = if (providerType == "chained_selects") chainedLevels(q) else null
             val optionTexts = buildOptionTexts(q, providerType)
             for (idx in 0 until options.length()) {
                 val label = optionTexts.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: "选项 ${idx + 1}"
