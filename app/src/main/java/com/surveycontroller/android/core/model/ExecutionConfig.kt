@@ -55,7 +55,6 @@ data class ExecutionConfig(
     val stopOnFailEnabled: Boolean = true,
     val submitEnabled: Boolean = true,
     val reliabilityModeEnabled: Boolean = true,
-    val submissionReportEnabled: Boolean = true,
 
     val submitIntervalRangeSeconds: IntRange = 0..0,
     val answerDurationRangeSeconds: IntRange = 0..0,

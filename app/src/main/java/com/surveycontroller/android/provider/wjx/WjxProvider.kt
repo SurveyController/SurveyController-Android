@@ -92,7 +92,7 @@ class WjxProvider(
         }
 
         val submitData = WjxSubmitCodec.buildSubmitData(
-            actions, orderedQuestions, plan.skippedQuestionNums,
+            actions, orderedQuestions, plan.skippedQuestionNums, WjxHtmlParser.emptyGapfillQuestionNumbers(pageHtml),
         )
         if (!config.submitEnabled) {
             state.commitPendingDistributionFor(answerCtx)

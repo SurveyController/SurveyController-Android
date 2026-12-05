@@ -3,7 +3,9 @@ package com.surveycontroller.android.provider.wjx
 import com.surveycontroller.android.core.model.AnswerAction
 import com.surveycontroller.android.core.model.AttachedSelectChoice
 import com.surveycontroller.android.core.model.SurveyQuestionMeta
+import com.surveycontroller.android.core.questions.HttpLogicPlanner
 import com.surveycontroller.android.provider.SubmitResult
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -201,9 +203,59 @@ class WjxSubmitCodecTest {
             ),
             questions = listOf(q1, q2, q3, q4, q5),
             skippedQuestionNums = listOf(2, 3, 4),
+            emptyQuestionNums = listOf(6),
         )
 
-        assertEquals("1\$2}2\$-3,-3,-3}3\$-3}4\$(跳过)}5\$1|2", data)
+        assertEquals("1\$2}2\$-3,-3,-3}3\$-3}4\$(跳过)}5\$1|2}6\$", data)
+    }
+
+    @Test
+    fun formats_start_time_in_utc_plus_eight() {
+        assertEquals("1970/1/1 8:0:0", WjxSubmitCodec.formatStartTime(0))
+        assertEquals("1970/1/2 0:0:0", WjxSubmitCodec.formatStartTime(57_600))
+    }
+
+    @Test
+    fun skipped_multilevel_and_multi_blank_questions_keep_their_placeholders() {
+        assertEquals("(跳过)", WjxSubmitCodec.skippedAnswer(
+            SurveyQuestionMeta(num = 1, typeCode = "7", providerType = WjxMultilevel.PROVIDER_TYPE),
+        ))
+        for (type in listOf("9", "33", "34")) {
+            assertEquals("(跳过)^(跳过)^(跳过)", WjxSubmitCodec.skippedAnswer(
+                SurveyQuestionMeta(num = 2, typeCode = type, textInputs = 3),
+            ))
+            assertEquals("(跳过)", WjxSubmitCodec.skippedAnswer(
+                SurveyQuestionMeta(num = 2, typeCode = type),
+            ))
+        }
+    }
+
+    @Test
+    fun linked_question_termination_keeps_all_later_submission_placeholders() = runBlocking {
+        val html = """
+            <div id="divQuestion"><fieldset>
+              <div topic="1" type="3"><div class="ui-controlgroup">
+                <div><input type="radio" value="1"><span class="label">显示</span></div>
+                <div><input type="radio" value="2"><span class="label">隐藏</span></div>
+              </div></div>
+              <div topic="2" type="3" relation="1,1" style="display:none" hasjump="1"><div class="ui-controlgroup">
+                <div><input type="radio" value="1"><span class="label">继续</span></div>
+                <div><input type="radio" value="2" jumpto="1"><span class="label">结束</span></div>
+              </div></div>
+              <div topic="3" type="9" gapfill="1" style="display:none" relation="0"></div>
+              <div topic="4" type="9" gapfill="1"><input type="text"><input type="text"></div>
+            </fieldset></div>
+        """.trimIndent()
+        val (questions, _) = WjxHtmlParser.parse(html)
+        val plan = HttpLogicPlanner.build(questions) { question ->
+            assertTrue(question.num in 1..2)
+            AnswerAction(questionNum = question.num, kind = "choice", selectedIndices = listOf(question.num - 1))
+        }
+
+        assertTrue(plan.terminatedEarly)
+        assertEquals("1\$1}2\$2}3\$}4\$(跳过)^(跳过)", WjxSubmitCodec.buildSubmitData(
+            plan.actions, questions, plan.skippedQuestionNums, WjxHtmlParser.emptyGapfillQuestionNumbers(html),
+        ))
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.surveycontroller.android.core.network.HttpClient
 import com.surveycontroller.android.core.network.HttpResponse
 import com.surveycontroller.android.provider.SubmitResult
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -63,7 +64,7 @@ class TencentProviderTest {
     }
 
     @Test
-    fun score_answer_uses_scalar_answer_field_for_nps() {
+    fun score_answer_uses_question_id_and_text_for_nps() {
         val provider = TencentProvider(QueueHttpClient())
         val encoded = provider.encodeAnswer(
             JSONObject(
@@ -86,9 +87,44 @@ class TencentProviderTest {
             ),
         ).single()
 
-        assertEquals("q-15-a899-3", encoded.getString("id"))
+        assertEquals("q-15-a899", encoded.getString("id"))
         assertEquals("nps", encoded.getString("type"))
-        assertEquals("3", encoded.getString("answer"))
+        assertEquals("3", encoded.getString("text"))
+    }
+
+    @Test
+    fun chained_paths_keep_display_order_and_round_trip_to_path_answers() {
+        val chained = JSONObject(
+            """
+            {"id":"chain","type":"chained_selects","levels":["省","市"],
+             "groups":[["north","北",[["a","甲"],["b","乙"]]],["south","南"]]}
+            """.trimIndent(),
+        )
+        val meta = TencentApi.standardize(JSONArray().put(chained)).single()
+        assertEquals("7", meta.typeCode)
+        assertEquals(listOf("北 / 甲", "北 / 乙", "南"), meta.optionTexts)
+        assertEquals(listOf("省", "市"), meta.providerPageRaw?.get("levels"))
+        val provider = TencentProvider(QueueHttpClient())
+        val encoded = provider.encodeAnswer(chained, AnswerAction(selectedIndices = listOf(1))).single()
+        assertEquals(listOf("north", "b"), encoded.getJSONArray("id_list").let { List(it.length(), it::getString) })
+        assertEquals(listOf("北", "乙"), encoded.getJSONArray("text_list").let { List(it.length(), it::getString) })
+        assertThrows(IllegalStateException::class.java) {
+            provider.encodeAnswer(chained, AnswerAction(selectedIndices = listOf(3)))
+        }
+        chained.put("groups", JSONArray("""[["dup","甲"],["dup","乙"]]"""))
+        assertThrows(IllegalArgumentException::class.java) {
+            TencentApi.standardize(JSONArray().put(chained))
+        }
+    }
+
+    @Test
+    fun reversed_scores_use_the_same_order_in_metadata_and_encoding() {
+        val raw = JSONObject("""{"id":"score","type":"star","star_begin_num":4,"star_num":3,"revert_sort":true}""")
+        assertEquals(listOf("6", "5", "4"), TencentApi.standardize(JSONArray().put(raw)).single().optionTexts)
+        val encoded = TencentProvider(QueueHttpClient()).encodeAnswer(raw, AnswerAction(selectedIndices = listOf(2))).single()
+        assertEquals("4", encoded.getString("text"))
+        val defaultStar = JSONObject("""{"id":"default","type":"star","star_num":2}""")
+        assertEquals(listOf("1", "2"), TencentApi.standardize(JSONArray().put(defaultStar)).single().optionTexts)
     }
 
     @Test
@@ -143,9 +179,11 @@ class TencentProviderTest {
             ),
         ).single()
 
-        assertEquals("q-13-7d39-g-101-ae7c-3", encoded.getString("id"))
+        assertEquals("q-13-7d39", encoded.getString("id"))
         assertEquals("matrix_star", encoded.getString("type"))
-        assertEquals("on", encoded.getString("answer"))
+        val row = encoded.getJSONArray("groups").getJSONObject(0)
+        assertEquals("g-101-ae7c", row.getString("id"))
+        assertEquals("3", row.getString("text"))
     }
 
     @Test
@@ -177,9 +215,14 @@ class TencentProviderTest {
             ),
         )
 
-        assertEquals("q-16-6ef8_g-101-f3a5_o-102-98ff", encoded[0].getString("id"))
-        assertEquals("q-16-6ef8_g-102-fefa_o-101-1d22", encoded[1].getString("id"))
-        assertTrue(encoded.all { it.getString("type") == "matrix_radio" && it.getString("answer") == "on" })
+        val matrix = encoded.single()
+        assertEquals("q-16-6ef8", matrix.getString("id"))
+        assertEquals("matrix_radio", matrix.getString("type"))
+        val rows = matrix.getJSONArray("groups")
+        assertEquals("g-101-f3a5", rows.getJSONObject(0).getString("id"))
+        assertEquals("o-102-98ff", rows.getJSONObject(0).getJSONArray("options").getJSONObject(0).getString("id"))
+        assertEquals("g-102-fefa", rows.getJSONObject(1).getString("id"))
+        assertEquals(1, rows.getJSONObject(1).getJSONArray("options").getJSONObject(0).getInt("checked"))
     }
 
     @Test
@@ -328,7 +371,8 @@ class TencentProviderTest {
         assertEquals(1, blanks.length())
         assertEquals("fillblank-abc", blanks.getJSONObject(0).getString("id"))
         assertEquals("补充说明", blanks.getJSONObject(0).getString("value"))
-        assertEquals(1, encoded.getJSONArray("options").getJSONObject(1).getInt("checked"))
+        assertEquals(1, encoded.getJSONArray("options").length())
+        assertEquals(1, encoded.getJSONArray("options").getJSONObject(0).getInt("checked"))
     }
 
     @Test
@@ -585,10 +629,12 @@ class TencentProviderTest {
         val pageQuestions = answerSurvey.getJSONArray("pages")
             .getJSONObject(0)
             .getJSONArray("questions")
-        assertEquals("q-nps-3", pageQuestions.getJSONObject(0).getString("id"))
-        assertEquals("3", pageQuestions.getJSONObject(0).getString("answer"))
-        assertEquals("q-matrix-row-3", pageQuestions.getJSONObject(1).getString("id"))
-        assertEquals("on", pageQuestions.getJSONObject(1).getString("answer"))
+        assertEquals("q-nps", pageQuestions.getJSONObject(0).getString("id"))
+        assertEquals("3", pageQuestions.getJSONObject(0).getString("text"))
+        assertEquals("q-matrix", pageQuestions.getJSONObject(1).getString("id"))
+        val row = pageQuestions.getJSONObject(1).getJSONArray("groups").getJSONObject(0)
+        assertEquals("row", row.getString("id"))
+        assertEquals("3", row.getString("text"))
     }
 
     @Test

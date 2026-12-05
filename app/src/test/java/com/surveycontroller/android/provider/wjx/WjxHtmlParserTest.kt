@@ -1073,4 +1073,27 @@ class WjxHtmlParserTest {
         assertEquals(emptyList<String>(), tableGapfill.optionTexts)
         assertEquals(QuestionEntryType.MULTI_TEXT, drafts[4]?.entryType)
     }
+
+    @Test
+    fun recognizes_verified_name_and_preserves_multi_blank_labels() {
+        val html = """
+            <div id="divQuestion"><fieldset>
+              <div topic="1" type="9" gapfill="1">
+                姓名：<input type="text" style="display:none"><label class="textEdit"><span class="textCont" contenteditable="true"></span></label>
+                年龄：<input type="text" style="display:none"><label class="textEdit"><span class="textCont" contenteditable="true"></span></label>岁
+                <div style="margin-top:8px;"></div>电话：<input type="text" style="display:none"><label class="textEdit"><span class="textCont" contenteditable="true"></span></label>
+              </div>
+              <div topic="2" type="1"><input type="text" verify="姓名"></div>
+              <div topic="3" type="9" gapfill="1" style="display:none" relation="0"></div>
+            </fieldset></div>
+        """.trimIndent()
+
+        val (questions, _) = WjxHtmlParser.parse(html)
+        assertEquals(listOf(3, 1), questions.map { it.textInputs })
+        assertEquals(listOf(3), WjxHtmlParser.emptyGapfillQuestionNumbers(html))
+        assertEquals(listOf("姓名", "年龄", "电话"), questions[0].textInputLabels)
+        assertEquals(listOf("姓名"), questions[1].textInputLabels)
+        val definition = SurveyDefinition(SurveyProviderType.WJX, "https://example.invalid/name", "姓名", questions)
+        assertEquals("name", SurveyConfigDraft.fromDefinition(definition).questions[1].textMode)
+    }
 }

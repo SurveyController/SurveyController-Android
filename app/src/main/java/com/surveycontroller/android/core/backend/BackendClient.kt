@@ -8,7 +8,7 @@ import java.security.SecureRandom
 
 /**
  * 项目私有后端（api-wjx.hungrym0.com）的客户端接口。1:1 对接：
- * software/network/proxy/session、software/integrations/ai/free_api、submission_report。
+ * software/network/proxy/session、software/integrations/ai/free_api。
  * 所有端点可通过 BackendEndpoints 覆盖（默认指向官方后端）。
  * 域名 v4.0.4 起由 .top 切换为 .com，须同步升级否则内置随机 IP 不可达。
  */
@@ -21,7 +21,6 @@ object BackendEndpoints {
     val bonus get() = "$base/api/bonus"
     val cardRedeem get() = "$base/api/cards/redeem"
     val ipExtract get() = "$base/api/ip/extract"
-    val submissionReport get() = "$base/api/submission/report"
     val status get() = "$base/api/status"
     val ipUsage get() = "$base/ipzan/usage"
 }
@@ -290,24 +289,6 @@ class BackendClient(
         val online = json.optBoolean("online", false)
         val message = json.optString("message").ifBlank { if (online) "系统正常运行中" else "系统当前不在线" }
         return online to message
-    }
-
-    /** 提交结果上报。复刻 report_submission_result_async。 */
-    suspend fun reportSubmission(surveyUrl: String, result: String, proxyProvider: String, clientVersion: String): Boolean {
-        val session = sessionStore.load()
-        if (!session.authenticated) return false
-        val body = JSONObject()
-            .put("user_id", session.userId)
-            .put("survey_url", surveyUrl.trim())
-            .put("result", result.trim().lowercase())
-            .put("proxy_provider", proxyProvider)
-            .put("client_version", clientVersion)
-        return try {
-            val (status, _) = postJson(BackendEndpoints.submissionReport, body)
-            status == 200
-        } catch (e: Exception) {
-            false
-        }
     }
 
     suspend fun currentSession(): RandomIpSession = sessionStore.load()

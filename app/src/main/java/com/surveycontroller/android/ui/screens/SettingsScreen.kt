@@ -14,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brightness6
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Bedtime
@@ -99,7 +98,6 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenIpUsage: () -> Unit = {}) {
         SectionCard("行为") {
             SwitchRow(Icons.Filled.Bedtime, "执行期间保持屏幕常亮", "任务运行时阻止屏幕自动熄灭，结束后自动恢复", s.preventSleepDuringRun) { set { st -> st.copy(preventSleepDuringRun = it) } }
             SwitchRow(Icons.Filled.Notifications, "任务完成/失败时通知", "应用不在前台时，任务结束弹出系统通知", s.taskResultNotification) { set { st -> st.copy(taskResultNotification = it) } }
-            SwitchRow(Icons.AutoMirrored.Filled.Send, "提交结果遥测", "启用随机 IP 时，提交成功/失败结果上报服务端做统计，便于排查问题", s.submissionReportTelemetry) { set { st -> st.copy(submissionReportTelemetry = it) } }
             SwitchRow(Icons.Filled.Description, "自动保存运行日志", "任务结束后保留本次运行日志，仅保留最近若干份历史记录", s.autoSaveLogs) { set { st -> st.copy(autoSaveLogs = it) } }
             if (s.autoSaveLogs) {
                 Row(Modifier.fillMaxWidth().padding(start = 34.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {

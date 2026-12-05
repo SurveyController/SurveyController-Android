@@ -135,7 +135,7 @@ object HttpLogicPlanner {
         val skipped = mutableListOf<Int>()
         var jumpTargetNum: Int? = null
 
-        for (q in ordered) {
+        for ((index, q) in ordered.withIndex()) {
             val num = q.num
             if (num <= 0) continue
             if (jumpTargetNum != null) {
@@ -153,6 +153,7 @@ object HttpLogicPlanner {
                 val (target, terminates) = resolveJumpTarget(q, action)
                 if (target == null) continue
                 if (terminates || target > maxNum) {
+                    skipped.addAll(ordered.subList(index + 1, ordered.size).map { it.num })
                     return Plan(actions, skipped, terminatedEarly = true)
                 }
                 jumpTargetNum = target

@@ -39,7 +39,6 @@ object ConfigCompiler {
         val model: String = "",
         val apiProtocol: String = "auto",
         val systemPrompt: String = "",
-        val submissionReportEnabled: Boolean = true,
     )
 
     fun resolveAiOptions(draft: SurveyConfigDraft, local: AiOptions = AiOptions()): Pair<RunParamsDraft, AiOptions> {
@@ -440,7 +439,6 @@ object ConfigCompiler {
             randomUserAgentEnabled = p.randomUserAgentEnabled,
             userAgentRatios = normalizeUserAgentRatios(p.randomUserAgentRatios),
             reliabilityModeEnabled = p.reliabilityModeEnabled,
-            submissionReportEnabled = ai.submissionReportEnabled,
             pauseOnAliyunCaptcha = p.pauseOnAliyunCaptcha,
             answerRules = AnswerRule.sanitizeRules(draft.answerRules, metas.values.toList()),
             aiMode = p.aiMode,

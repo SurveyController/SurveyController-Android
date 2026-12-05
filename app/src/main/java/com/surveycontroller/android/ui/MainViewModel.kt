@@ -348,7 +348,6 @@ class MainViewModel @Inject constructor(
                 model = s.aiModel,
                 apiProtocol = s.aiApiProtocol,
                 systemPrompt = s.aiSystemPrompt,
-                submissionReportEnabled = s.submissionReportTelemetry,
             )
             val (effectiveParams, ai) = ConfigCompiler.resolveAiOptions(runtimeDraft, localAi)
             val effectiveDraft = runtimeDraft.copy(params = effectiveParams)
