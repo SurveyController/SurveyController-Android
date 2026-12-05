@@ -6,6 +6,7 @@ import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.provider.SubmitResult
 import org.jsoup.parser.Parser
 import java.util.Calendar
+import java.util.TimeZone
 
 /**
  * 问卷星提交编码 / 签名 / 响应分类。
@@ -57,9 +58,8 @@ object WjxSubmitCodec {
         return maxOf(1L, currentSeconds - duration)
     }
 
-    /** starttime 格式 `yyyy/M/d H:m:s`，本地时区，无前导零。 */
     fun formatStartTime(startSeconds: Long): String {
-        val cal = Calendar.getInstance()
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("GMT+08:00"))
         cal.timeInMillis = startSeconds * 1000
         val y = cal.get(Calendar.YEAR)
         val mo = cal.get(Calendar.MONTH) + 1
@@ -124,6 +124,7 @@ object WjxSubmitCodec {
 
     /** 跳过题占位。复刻 _skipped_submitdata_answer。 */
     fun skippedAnswer(question: SurveyQuestionMeta): String {
+        if (question.providerType == WjxMultilevel.PROVIDER_TYPE) return "(跳过)"
         val typeCode = question.typeCode.trim()
         val optionCount = maxOf(1, question.options)
         val rows = maxOf(1, question.rows)
@@ -131,7 +132,8 @@ object WjxSubmitCodec {
             "3", "4", "5", "7" -> "-3"
             "11" -> List(optionCount) { "-3" }.joinToString(",")
             "6" -> (0 until rows).joinToString(",") { "${it + 1}!-3" }
-            "1", "2", "8", "9", "33", "34" -> "(跳过)"
+            "9", "33", "34" -> List(maxOf(1, question.textInputs)) { "(跳过)" }.joinToString("^")
+            "1", "2", "8" -> "(跳过)"
             else -> "-3"
         }
     }
@@ -144,21 +146,25 @@ object WjxSubmitCodec {
         actions: List<AnswerAction>,
         questions: List<SurveyQuestionMeta>,
         skippedQuestionNums: List<Int> = emptyList(),
+        emptyQuestionNums: List<Int> = emptyList(),
     ): String {
         val actionByNum = actions.filter { it.questionNum > 0 }.associateBy { it.questionNum }
         val questionByNum = questions.filter { it.num > 0 }.associateBy { it.num }
         val skipped = skippedQuestionNums.filter { it > 0 }.toSet()
-        val orderedNums = (actionByNum.keys + skipped).sorted()
+        val empty = emptyQuestionNums.filter { it > 0 }.toSet()
+        val orderedNums = (actionByNum.keys + skipped + empty).sorted()
         val parts = mutableListOf<String>()
         for (num in orderedNums) {
             val action = actionByNum[num]
             var answer = if (action != null) {
                 validateAction(action, questionByNum[num])
                 submitdataAnswer(action)
+            } else if (num in empty) {
+                ""
             } else {
                 questionByNum[num]?.let { skippedAnswer(it) } ?: "-3"
             }
-            if (num <= 0 || answer.isEmpty()) continue
+            if (answer.isEmpty() && num !in empty) continue
             answer = answer.replace('，', ',')
             parts.add("$num\$$answer")
         }

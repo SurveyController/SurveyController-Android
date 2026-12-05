@@ -151,6 +151,9 @@ data class SurveyConfigDraft(
                 multiProbabilities = MutableList(optionCount) { 50.0 },
                 matrixRowWeights = MutableList(maxOf(1, q.rows)) { evenPercents(optionCount) },
                 textCandidates = defaultTextCandidates,
+                textMode = if (entry == QuestionEntryType.TEXT && forcedTextCandidates.isEmpty() &&
+                    q.textInputLabels == listOf("姓名")
+                ) "name" else "custom",
                 fillableOptionIndices = q.fillableOptions.filter { it in 0 until optionCount },
                 optionFillTexts = MutableList(optionCount) { null },
                 attachedOptionSelects = q.attachedOptionSelects,

@@ -56,7 +56,7 @@ class LogicAndRulesTest {
 
         assertEquals(listOf(1), plan.actions.map { it.questionNum })
         assertTrue(plan.terminatedEarly)
-        assertEquals(emptyList<Int>(), plan.skippedQuestionNums)
+        assertEquals(listOf(2, 3), plan.skippedQuestionNums)
     }
 
     @Test

@@ -138,6 +138,13 @@ object WjxHtmlParser {
         return if (!openTime.isNullOrBlank()) "该问卷尚未开放，开放时间：$openTime" else "该问卷尚未开放"
     }
 
+    internal fun emptyGapfillQuestionNumbers(html: String): List<Int> {
+        if (!html.contains("gapfill", ignoreCase = true)) return emptyList()
+        return Jsoup.parse(html).select("#divQuestion div[topic][type=9][gapfill]")
+            .filter { isHiddenEmptyGapfillPlaceholder(it, "9") }
+            .mapNotNull(::extractQuestionNumber)
+    }
+
     private fun parseQuestions(doc: Document): List<SurveyQuestionMeta> {
         val container = doc.selectFirst("#divQuestion") ?: return emptyList()
         var fieldsets = container.select("fieldset")
@@ -183,7 +190,12 @@ object WjxHtmlParser {
                 }
 
                 val textInputs = if (isMultilevel) 0 else countTextInputs(div)
-                val textInputLabels = if (textInputs > 1) extractTextInputLabels(div) else emptyList()
+                val textInputLabels = when {
+                    textInputs > 1 -> extractTextInputLabels(div)
+                    textInputs == 1 && (typeCode == "1" || typeCode == "2") &&
+                        div.selectFirst("input[verify=姓名], textarea[verify=姓名]") != null -> listOf("姓名")
+                    else -> emptyList()
+                }
                 val isLocation = typeCode in listOf("1", "2") && looksLikeLocation(div)
                 val isTextLike = shouldTreatAsTextLike(typeCode, optionCount, textInputs, isLocation, isSliderMatrix)
                 val isMultiText = shouldMarkMultiText(typeCode, optionCount, textInputs, isLocation, isSliderMatrix, div)
