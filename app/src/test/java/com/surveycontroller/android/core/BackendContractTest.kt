@@ -17,7 +17,6 @@ class BackendContractTest {
         assertEquals("https://api-wjx.hungrym0.top/api/bonus", BackendEndpoints.bonus)
         assertEquals("https://api-wjx.hungrym0.top/api/cards/redeem", BackendEndpoints.cardRedeem)
         assertEquals("https://api-wjx.hungrym0.top/api/ip/extract", BackendEndpoints.ipExtract)
-        assertEquals("https://api-wjx.hungrym0.top/api/submission/report", BackendEndpoints.submissionReport)
         assertEquals("https://api-wjx.hungrym0.top/api/status", BackendEndpoints.status)
     }
 

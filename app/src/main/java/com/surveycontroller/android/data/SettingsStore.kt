@@ -1,6 +1,7 @@
 package com.surveycontroller.android.data
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -10,7 +11,21 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore(name = "survey_settings")
+private val Context.dataStore by preferencesDataStore(
+    name = "survey_settings",
+    produceMigrations = { listOf(RemoveLegacySubmissionTelemetry) },
+)
+
+internal object RemoveLegacySubmissionTelemetry : DataMigration<Preferences> {
+    private val removedKey = booleanPreferencesKey("submission_report_telemetry")
+
+    override suspend fun shouldMigrate(currentData: Preferences): Boolean = currentData.contains(removedKey)
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply { remove(removedKey) }
+
+    override suspend fun cleanUp() = Unit
+}
 
 /**
  * 应用设置持久化。对齐桌面端 settings 页：外观 / 行为 / 更新 / AI。
@@ -27,7 +42,6 @@ class SettingsStore(private val context: Context) {
         // 行为
         val preventSleepDuringRun: Boolean = true,
         val taskResultNotification: Boolean = true,
-        val submissionReportTelemetry: Boolean = true,
         // 更新
         val autoCheckUpdate: Boolean = true,
         // AI
@@ -77,7 +91,6 @@ class SettingsStore(private val context: Context) {
             prefs[Keys.navigationLabelVisible] = next.navigationLabelVisible
             prefs[Keys.preventSleep] = next.preventSleepDuringRun
             prefs[Keys.taskResultNotification] = next.taskResultNotification
-            prefs[Keys.submissionReportTelemetry] = next.submissionReportTelemetry
             prefs[Keys.autoCheckUpdate] = next.autoCheckUpdate
             prefs[Keys.aiEnabled] = next.aiEnabled
             prefs[Keys.aiBaseUrl] = next.aiBaseUrl
@@ -104,7 +117,6 @@ class SettingsStore(private val context: Context) {
         navigationLabelVisible = this[Keys.navigationLabelVisible] ?: true,
         preventSleepDuringRun = this[Keys.preventSleep] ?: true,
         taskResultNotification = this[Keys.taskResultNotification] ?: true,
-        submissionReportTelemetry = this[Keys.submissionReportTelemetry] ?: true,
         autoCheckUpdate = this[Keys.autoCheckUpdate] ?: true,
         aiEnabled = this[Keys.aiEnabled] ?: false,
         aiBaseUrl = this[Keys.aiBaseUrl] ?: "",
@@ -125,7 +137,6 @@ class SettingsStore(private val context: Context) {
         val navigationLabelVisible = booleanPreferencesKey("nav_label_visible")
         val preventSleep = booleanPreferencesKey("prevent_sleep")
         val taskResultNotification = booleanPreferencesKey("task_result_notification")
-        val submissionReportTelemetry = booleanPreferencesKey("submission_report_telemetry")
         val autoCheckUpdate = booleanPreferencesKey("auto_check_update")
         val aiEnabled = booleanPreferencesKey("ai_enabled")
         val aiBaseUrl = stringPreferencesKey("ai_base_url")

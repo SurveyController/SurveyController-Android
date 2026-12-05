@@ -1,6 +1,5 @@
 package com.surveycontroller.android.core.engine
 
-import com.surveycontroller.android.app.AppVersion
 import com.surveycontroller.android.core.backend.BackendClient
 import com.surveycontroller.android.core.model.ExecutionConfig
 import com.surveycontroller.android.core.model.ExecutionState
@@ -341,14 +340,12 @@ class RunEngine internal constructor(
                     setSlot(name, "成功", running = false)
                     log("[$name] 第 $n 份提交成功")
                     publish(state, target, RunStatus.RUNNING)
-                    reportSubmission(config, "success")
                 }
                 is SubmitResult.Verification -> {
                     releaseClaim(claimed)
                     reverseRuntime?.discard(name, requeue = true)
                     slotResult(name, false)
                     recordFailure(result)
-                    reportSubmission(config, "fail")
                     if (config.pauseOnAliyunCaptcha) {
                         // 命中风控/验证码：暂停任务等待人工处理（复刻 pause_on_aliyun_captcha）
                         pauseFlag.set(true)
@@ -373,7 +370,6 @@ class RunEngine internal constructor(
                     setSlot(name, "AI失败", running = false)
                     log("[$name] AI填空失败，本轮已跳过：${result.message}")
                     publish(state, target, RunStatus.RUNNING)
-                    reportSubmission(config, "fail")
                     if (RunStopPolicy.shouldStopOnAiFailure(f)) {
                         stopWithReason(
                             state,
@@ -393,7 +389,6 @@ class RunEngine internal constructor(
                     setSlot(name, "问卷不可填写", running = false)
                     log("[$name] 问卷当前不可填写：${result.message}")
                     publish(state, target, RunStatus.RUNNING)
-                    reportSubmission(config, "fail")
                     stopWithReason(
                         state,
                         result.message.ifBlank { "问卷当前不可填写" },
@@ -417,7 +412,6 @@ class RunEngine internal constructor(
                     log("[$name] 提交$reason")
                     if (discardedSample) log("[$name] 当前反填样本连续失败 2 次，已作废")
                     publish(state, target, RunStatus.RUNNING)
-                    reportSubmission(config, "fail")
                     if (reverseRuntime?.canReachTarget(state.curNum, target) == false) {
                         stopWithReason(state, "反填样本已耗尽，剩余样本不足以完成目标份数", category = "reverse_fill_exhausted")
                         break
@@ -427,21 +421,6 @@ class RunEngine internal constructor(
             }
             val interval = sampleInterval(config)
             if (state.curNum < target) waitForInterval(interval)
-        }
-    }
-
-    private suspend fun reportSubmission(config: ExecutionConfig, result: String) {
-        if (!config.submissionReportEnabled) return
-        val client = backend ?: return
-        val provider = when (config.proxySource) {
-            "benefit" -> "idiot"
-            "default" -> "default"
-            else -> "unknown"
-        }
-        try {
-            client.reportSubmission(config.url, result, provider, AppVersion.VERSION)
-        } catch (e: Exception) {
-            // 上报失败不影响主流程
         }
     }
 

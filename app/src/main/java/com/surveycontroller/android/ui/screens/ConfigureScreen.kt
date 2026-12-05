@@ -271,7 +271,6 @@ private fun PreflightCard(viewModel: MainViewModel, editableQuestions: Set<Int>,
             model = settings.aiModel,
             apiProtocol = settings.aiApiProtocol,
             systemPrompt = settings.aiSystemPrompt,
-            submissionReportEnabled = settings.submissionReportTelemetry,
         )
         val (effectiveParams, effectiveAi) = ConfigCompiler.resolveAiOptions(draft, localAi)
         ConfigPreflight.validate(
