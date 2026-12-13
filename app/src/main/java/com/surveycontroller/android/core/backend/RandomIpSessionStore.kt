@@ -1,12 +1,18 @@
 package com.surveycontroller.android.core.backend
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.security.SecureRandom
 
 private val Context.ipSessionStore by preferencesDataStore(name = "random_ip_session")
 
@@ -39,35 +45,93 @@ data class RandomIpSession(
         }
 }
 
-class RandomIpSessionStore(private val context: Context) {
+class RandomIpSessionStore internal constructor(
+    private val store: DataStore<Preferences>,
+    private val cipher: SessionCipher = SessionCipher(),
+) {
+    constructor(context: Context) : this(context.ipSessionStore)
+
     private val kUser = intPreferencesKey("user_id")
-    private val kToken = stringPreferencesKey("access_token")
+    private val kLegacyToken = stringPreferencesKey("access_token")
+    private val kToken = stringPreferencesKey("encrypted_access_token")
+    private val kPending = stringPreferencesKey("encrypted_activation_token")
+    private val kDevice = stringPreferencesKey("activation_device")
     private val kRemain = doublePreferencesKey("remaining_quota")
     private val kTotal = doublePreferencesKey("total_quota")
     private val kUsed = doublePreferencesKey("used_quota")
 
-    suspend fun load(): RandomIpSession {
-        val p = context.ipSessionStore.data.first()
-        return RandomIpSession(
-            userId = p[kUser] ?: 0,
-            accessToken = p[kToken] ?: "",
-            remainingQuota = p[kRemain] ?: 0.0,
-            totalQuota = p[kTotal] ?: 0.0,
-            usedQuota = p[kUsed] ?: 0.0,
-        )
-    }
-
-    suspend fun save(session: RandomIpSession) {
-        context.ipSessionStore.edit {
-            it[kUser] = session.userId
-            it[kToken] = session.accessToken
-            it[kRemain] = session.remainingQuota
-            it[kTotal] = session.totalQuota
-            it[kUsed] = session.usedQuota
+    private suspend fun <T> storage(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackendException) {
+            throw e
+        } catch (e: Exception) {
+            throw BackendException("session_persist_failed")
         }
     }
 
+    private fun read(p: Preferences) = RandomIpSession(
+        userId = p[kUser] ?: 0,
+        accessToken = p[kToken]?.let(cipher::decrypt) ?: p[kLegacyToken].orEmpty(),
+        remainingQuota = p[kRemain] ?: 0.0,
+        totalQuota = p[kTotal] ?: 0.0,
+        usedQuota = p[kUsed] ?: 0.0,
+    )
+
+    suspend fun load(): RandomIpSession = storage { read(store.data.first()) }
+
+    private fun verifyAccount(p: Preferences, expected: RandomIpSession) {
+        val current = read(p)
+        if (current.userId != expected.userId || current.accessToken != expected.accessToken) {
+            throw BackendException("session_changed")
+        }
+    }
+
+    internal suspend fun hasPendingActivation(): Boolean = storage { store.data.first().contains(kPending) }
+
+    internal suspend fun activationToken(device: String, expected: RandomIpSession): String = storage {
+        val saved = store.edit { p ->
+            verifyAccount(p, expected)
+            if (p[kPending] == null) {
+                val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                p[kPending] = cipher.encrypt(bytes.joinToString("") { "%02x".format(it) })
+                p[kDevice] = device
+            }
+        }
+        if (saved[kDevice] != device) throw BackendException("session_changed")
+        cipher.decrypt(checkNotNull(saved[kPending])).also { check(it.matches(Regex("[a-f0-9]{64}"))) }
+    }
+
+    internal suspend fun save(
+        session: RandomIpSession,
+        expected: RandomIpSession,
+        activationDevice: String? = null,
+    ) = storage {
+        store.edit { p ->
+            verifyAccount(p, expected)
+            if (activationDevice != null) {
+                if (p[kDevice] != activationDevice || !session.ready) throw BackendException("session_changed")
+                p[kToken] = checkNotNull(p[kPending])
+                p.remove(kPending)
+                p.remove(kDevice)
+            } else if (session.accessToken.isEmpty()) {
+                p.remove(kToken)
+            } else if (session.accessToken != expected.accessToken || p[kToken] == null) {
+                p[kToken] = cipher.encrypt(session.accessToken)
+            }
+            p.remove(kLegacyToken)
+            p[kUser] = session.userId
+            p[kRemain] = session.remainingQuota
+            p[kTotal] = session.totalQuota
+            p[kUsed] = session.usedQuota
+            verifyAccount(p, session)
+        }
+        Unit
+    }
+
     suspend fun clear() {
-        context.ipSessionStore.edit { it.clear() }
+        store.edit { it.clear() }
     }
 }

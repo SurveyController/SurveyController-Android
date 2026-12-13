@@ -44,6 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -192,12 +195,15 @@ fun SettingsScreen(viewModel: MainViewModel, onOpenIpUsage: () -> Unit = {}) {
             OutlinedTextField(
                 cardCode,
                 { cardCode = it },
+                enabled = !account.busy,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 label = { Text(if (sess.authenticated) "额度卡密" else "额度卡密（未激活时用于激活）") },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 singleLine = true,
             )
             Button(
-                onClick = { viewModel.redeemCard(cardCode); cardCode = "" },
+                onClick = { viewModel.redeemCard(cardCode) { cardCode = "" } },
                 enabled = !account.busy && cardCode.isNotBlank(),
                 modifier = Modifier.padding(top = 4.dp),
             ) { Text(if (sess.authenticated) "兑换额度" else "激活账号") }
