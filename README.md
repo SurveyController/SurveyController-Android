@@ -1,6 +1,6 @@
 <div align="center">
   <h1>SurveyController Android</h1>
-  <p><img src="app/src/main/res/drawable-nodpi/app_logo.webp" alt="SurveyController Android 图标" width="88"></p>
+  <p><img src="app/src/main/res/drawable-nodpi/app_logo.png" alt="SurveyController Android 图标" width="88"></p>
   <p>在手机上扫码载入问卷、配置答案策略，并对已获授权的问卷进行自动化测试。</p>
   <p>支持问卷星、腾讯问卷和 Credamo（见数）。需要 Android 8.0 或更新版本。</p>
   <p>
