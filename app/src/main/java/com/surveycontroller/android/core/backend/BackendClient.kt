@@ -2,9 +2,9 @@ package com.surveycontroller.android.core.backend
 
 import com.surveycontroller.android.core.network.HttpClient
 import com.surveycontroller.android.core.network.UserAgents
+import kotlinx.coroutines.sync.Mutex
 import org.json.JSONArray
 import org.json.JSONObject
-import java.security.SecureRandom
 
 /**
  * 项目私有后端（api-wjx.hungrym0.com）的客户端接口。1:1 对接：
@@ -41,11 +41,17 @@ data class ProxyLease(
         "$account:$password@$host:$port" else "$host:$port"
 }
 
+enum class RedemptionOutcome { ACTIVATED, RECOVERED, TOPPED_UP }
+
+data class RedemptionResult(val session: RandomIpSession, val outcome: RedemptionOutcome)
+
 class BackendClient(
     private val http: HttpClient,
     private val deviceIdentity: DeviceIdentity,
     private val sessionStore: RandomIpSessionStore,
 ) {
+    private val redemption = Mutex()
+
     /**
      * 请求头。对齐官方 `_build_headers`：有令牌时带 `Authorization: Bearer`，
      * 始终带 `X-Device-ID`（激活卡密时靠它绑定设备）。
@@ -104,12 +110,11 @@ class BackendClient(
     }
 
     /** 读取响应中的 Bearer 令牌（官方 access_token/token_type，兼容旧 token 字段）。 */
-    private fun extractAccessToken(json: JSONObject, expected: String = ""): String {
+    private fun extractAccessToken(json: JSONObject): String {
         val token = json.optString("access_token").trim().ifBlank { json.optString("token").trim() }
         if (token.isEmpty()) return ""
         val tokenType = json.optString("token_type").trim()
         if (tokenType.isNotEmpty() && !tokenType.equals("Bearer", ignoreCase = true)) return ""
-        if (expected.isNotEmpty() && token != expected) return ""
         return token
     }
 
@@ -134,7 +139,7 @@ class BackendClient(
         val (status, json) = postJson(BackendEndpoints.authTrial, body, accessToken = "")
         if (status != 200) throw errorFrom(status, json)
         val session = sessionFrom(json, current, extractAccessToken(json))
-        sessionStore.save(session)
+        sessionStore.save(session, current)
         return session
     }
 
@@ -158,12 +163,12 @@ class BackendClient(
         }
         if (status == 401 || status == 403) {
             // 令牌失效：清空后重新换取一次，对齐官方 invalid_access_token 处理
-            sessionStore.save(session.copy(accessToken = ""))
+            sessionStore.save(session.copy(accessToken = ""), session)
             return ensureSession()
         }
         if (status != 200) throw errorFrom(status, json)
         val updated = sessionFrom(json, session, extractAccessToken(json))
-        sessionStore.save(updated)
+        sessionStore.save(updated, session)
         return updated
     }
 
@@ -211,7 +216,7 @@ class BackendClient(
             parseLease(json)?.let(leases::add)
         }
         // 更新额度
-        sessionStore.save(applyQuota(json, session))
+        sessionStore.save(applyQuota(json, session), session)
         if (leases.isEmpty()) throw BackendException("invalid_response")
         return leases
     }
@@ -234,7 +239,7 @@ class BackendClient(
         )
         if (status != 200) throw errorFrom(status, json)
         val updated = applyQuota(json, session)
-        sessionStore.save(updated)
+        sessionStore.save(updated, session)
         return updated
     }
 
@@ -244,42 +249,66 @@ class BackendClient(
      *   服务端回显 `access_token`（必须与之相等）与 `token_type=Bearer`；
      * - 已有令牌时属于"充值"：只提交卡密，用 Bearer 鉴权。
      */
-    suspend fun redeemCard(cardCode: String): RandomIpSession {
-        val session = sessionStore.load()
-        val activating = session.accessToken.isEmpty()
-        val activationToken = if (activating) newActivationToken() else ""
-        val body = JSONObject().put("card_code", cardCode.trim())
-        if (activating) {
-            body.put("activation_token", activationToken)
-            if (session.userId > 0) body.put("user_id", session.userId)
+    suspend fun redeemCard(cardCode: String): RedemptionResult {
+        val code = cardCode.trim()
+        if (!code.matches(Regex("[a-z0-9]{16}"))) throw BackendException("invalid_redeem_card_code")
+        if (!redemption.tryLock()) throw BackendException("redemption_in_progress")
+        try {
+            return redeem(code, accountForRedemption())
+        } finally {
+            redemption.unlock()
         }
+    }
+
+    private suspend fun accountForRedemption(): RandomIpSession {
+        val session = sessionStore.load()
+        if (!session.authenticated || session.ready || sessionStore.hasPendingActivation()) return session
+        return try {
+            ensureSession().also {
+                if (!it.ready) throw BackendException("invalid_response:access_token")
+            }
+        } catch (e: BackendException) {
+            if (e.detail != "invalid_user_id") throw e
+            session
+        }
+    }
+
+    private suspend fun redeem(code: String, session: RandomIpSession): RedemptionResult {
+        val device = if (session.ready) null else deviceIdentity.get()
+        val activation = device?.let { sessionStore.activationToken(it, session) }
+        val body = JSONObject().put("card_code", code)
+        if (activation != null) body.put("activation_token", activation)
         val (status, json) = postJson(
             BackendEndpoints.cardRedeem,
             body,
-            accessToken = if (activating) "" else null,
+            accessToken = if (activation != null) "" else session.accessToken,
         )
-        if (status != 200) throw errorFrom(status, json)
-        if (activating) {
-            val token = extractAccessToken(json, expected = activationToken)
-            // 服务端若返回了 access_token，就必须与本地 activation_token 一致（对齐官方校验）
-            if (token.isEmpty() && json.optString("access_token").isNotEmpty()) {
+        if (status != 200) throw redemptionError(status, json)
+        val redeemed = json.opt("redeemed") as? Boolean ?: throw BackendException("invalid_response", status)
+        if (activation != null) {
+            if (!redeemed && !json.has("access_token")) throw redemptionError(status, json)
+            if (json.opt("access_token") != activation || json.opt("token_type") != "Bearer") {
                 throw BackendException("invalid_response:access_token", status)
             }
-            // 未返回 access_token 视为旧服务端，按无令牌会话继续使用
-            val updated = sessionFrom(json, session, token)
-            sessionStore.save(updated)
-            return updated
+            val updated = sessionFrom(json, RandomIpSession(), activation)
+            sessionStore.save(updated, session, activationDevice = device)
+            val outcome = if (redeemed) RedemptionOutcome.ACTIVATED else RedemptionOutcome.RECOVERED
+            return RedemptionResult(updated, outcome)
         }
+        if (!redeemed) throw redemptionError(status, json)
+        if (json.has("user_id") && json.optInt("user_id") != session.userId) throw BackendException("session_changed")
         val updated = applyQuota(json, session)
-        sessionStore.save(updated)
-        return updated
+        sessionStore.save(updated, session)
+        return RedemptionResult(updated, RedemptionOutcome.TOPPED_UP)
     }
 
-    /** 生成 64 位十六进制激活令牌，对齐官方 `secrets.token_hex(32)`。 */
-    private fun newActivationToken(): String {
-        val bytes = ByteArray(32)
-        SecureRandom().nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
+    private fun redemptionError(status: Int, json: JSONObject): BackendException {
+        val error = errorFrom(status, json)
+        return when (error.detail) {
+            "redeem_card_already_redeemed", "redeem_card_not_found", "invalid_redeem_card_code",
+            "invalid_access_token", "unauthorized", "device_banned", "user_banned", "device_not_bound" -> error
+            else -> BackendException(if (status == 200) "card_not_redeemed" else "http_$status", status)
+        }
     }
 
     /** 后端在线状态。复刻 get_status。 */
@@ -386,11 +415,20 @@ fun backendErrorMessage(error: Throwable): String {
         lower.contains("trial") ->
             "服务端已停止发放免费试用，请使用额度卡密激活随机 IP"
         lower.contains("invalid_redeem_card_code") ->
-            "卡密格式不正确，应为 16 位字母或数字"
+            "卡密格式不正确，应为 16 位小写字母或数字"
+        lower == "redeem_card_already_redeemed" -> "这张卡密已经兑换过"
+        lower == "redeem_card_not_found" -> "卡密不存在，请检查输入"
+        lower == "card_not_redeemed" -> "本次未兑换成功，请核对卡密并同步额度"
+        lower == "redemption_in_progress" -> "正在兑换，请稍候"
+        lower == "session_changed" -> "账号或设备已变化，请重新确认后再兑换"
+        lower == "device_banned" || lower == "user_banned" -> "设备或账号已被限制，请联系服务方"
+        lower == "device_not_bound" -> "此设备尚未绑定该账号，请确认设备"
+        lower == "invalid_response" || lower == "invalid_response:user_id_invalid" ->
+            "服务端返回的账号信息不完整，请重试"
         lower.contains("quota_exhausted") ->
             "随机 IP 额度已用完，请兑换卡密后重试"
         lower.contains("session_persist_failed") ->
-            "登录凭据保存失败，请重试；若持续失败请重启应用"
+            "登录凭据无法安全保存或读取，请在此设备上用原卡密重试"
         lower.startsWith("http_5") ->
             "服务端暂时不可用（${detail.removePrefix("http_")}）"
         lower.startsWith("network_error") ->

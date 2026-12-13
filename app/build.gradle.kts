@@ -15,8 +15,8 @@ android {
         applicationId = "com.surveycontroller.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20300
-        versionName = "2.3.0"
+        versionCode = 20301
+        versionName = "1.3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         // 只打包 arm64-v8a：覆盖 95%+ 现代真机，保持极简体积。
@@ -106,6 +106,8 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.accompanist.permissions)
 
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.junit)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.json)

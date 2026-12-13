@@ -1,0 +1,3 @@
+<full-backup-content>
+    <exclude domain="file" path="datastore/random_ip_session.preferences_pb" />
+</full-backup-content>

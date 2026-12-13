@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.surveycontroller.android.core.backend.BackendClient
 import com.surveycontroller.android.core.backend.IpUsageSummary
 import com.surveycontroller.android.core.backend.RandomIpSession
+import com.surveycontroller.android.core.backend.RedemptionOutcome
 import com.surveycontroller.android.core.backend.backendErrorMessage
 import com.surveycontroller.android.core.engine.RunEngine
 import com.surveycontroller.android.core.engine.RunForegroundService
@@ -59,6 +60,12 @@ data class WorkbenchState(
     val reverseFillLoaded: Boolean = false,
     val reverseFillSpec: ReverseFillSpec? = null,
 )
+
+internal fun redemptionMessage(outcome: RedemptionOutcome): String = when (outcome) {
+    RedemptionOutcome.ACTIVATED -> "兑换成功，账号已激活"
+    RedemptionOutcome.RECOVERED -> "已恢复上次兑换的账号，额度未重复增加"
+    RedemptionOutcome.TOPPED_UP -> "兑换成功，额度已更新"
+}
 
 data class AccountState(
     val session: RandomIpSession = RandomIpSession(),
@@ -147,18 +154,27 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    fun redeemCard(code: String) {
+    fun redeemCard(code: String, onSuccess: () -> Unit) {
+        if (_account.value.busy) return
         viewModelScope.launch {
             _account.value = _account.value.copy(busy = true, message = null)
             runCatching { backend.redeemCard(code) }
                 .onSuccess {
                     _account.value = _account.value.copy(
                         busy = false,
-                        session = it,
-                        message = if (it.ready) "兑换成功，账号已激活" else "兑换成功",
+                        session = it.session,
+                        message = redemptionMessage(it.outcome),
                     )
+                    onSuccess()
                 }
-                .onFailure { _account.value = _account.value.copy(busy = false, message = backendErrorMessage(it)) }
+                .onFailure {
+                    val message = if (it is java.io.IOException) {
+                        "兑换结果尚未确认，请检查网络并在此设备上用原卡密重试"
+                    } else {
+                        backendErrorMessage(it)
+                    }
+                    _account.value = _account.value.copy(busy = false, message = message)
+                }
         }
     }
 
