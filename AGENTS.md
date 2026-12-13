@@ -6,9 +6,9 @@
 
 - **项目名称**：SurveyController Android
 - **项目性质**：SurveyController 官方 Windows 桌面端的 **安卓端独立移植版**
-- **GitHub 仓库**：https://github.com/shiaho777/SurveyController-Android
+- **GitHub 仓库**：https://github.com/SurveyController/SurveyController-Android
 - **License**：GPL-3.0（与官方一致）
-- **当前版本**：v1.3.4（跟进 Windows v5.1.0 与 surveycore-py v0.3.1）
+- **当前版本**：v2.3.1（跟进 Windows v5.1.0 与 surveycore-py v0.3.1）
 
 ## 官方源仓库
 
@@ -55,9 +55,9 @@
 
 ### versionCode 规则
 
-本次安卓 v1.3.4 沿用 v2.3.0 的升级序列，内部编号为 20301。后续版本的编号须大于 20301。
+安卓 v1.3.4 已使用 20301，v2.3.1 使用 20302，以便 v2.3.0 和 v1.3.4 都能覆盖升级。
 
-Android 的 `versionCode` 必须单调递增整数。采用 `major*10000 + minor*100 + patch` 编码：
+后续版本的 `versionCode` 取 `major*10000 + minor*100 + patch` 和上次发布编号加一中的较大值。发布前还须确认显示版本号高于已发布版本。
 
 - v1.0.0 → versionCode = 10000
 - v1.0.1 → versionCode = 10001
@@ -286,5 +286,5 @@ android/
 
 ## 联系方式
 
-- **GitHub Issues**：https://github.com/shiaho777/SurveyController-Android/issues
+- **GitHub Issues**：https://github.com/SurveyController/SurveyController-Android/issues
 - **QQ 交流群**：346131215
