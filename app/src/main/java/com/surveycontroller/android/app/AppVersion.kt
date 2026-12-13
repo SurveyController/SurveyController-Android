@@ -2,7 +2,7 @@ package com.surveycontroller.android.app
 
 /** 版本与 GitHub 仓库常量。对标桌面端 software/app/version.py。 */
 object AppVersion {
-    const val VERSION = "2.3.1"
+    const val VERSION = "2.3.2"
     const val GITHUB_OWNER = "SurveyController"
     const val GITHUB_REPO = "SurveyController-Android"
 
