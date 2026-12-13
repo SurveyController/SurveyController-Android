@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload APK artifact (workflow_dispatch only)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SurveyController-apk
           path: app/build/outputs/apk/release/*.[aA][pP][kK]
