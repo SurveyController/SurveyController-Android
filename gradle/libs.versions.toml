@@ -49,7 +49,7 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCo
 accompanist-permissions = { group = "com.google.accompanist", name = "accompanist-permissions", version.ref = "accompanistPermissions" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
-json = { group = "org.json", name = "json", version = "20240303" }
+json = { group = "org.json", name = "json", version = "20260814" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
