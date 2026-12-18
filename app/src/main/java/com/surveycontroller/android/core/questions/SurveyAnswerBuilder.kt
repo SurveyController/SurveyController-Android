@@ -92,6 +92,8 @@ class SurveyAnswerBuilder(private val ctx: AnswerContext) {
             val fullAi = ctx.config.textAiFlags.getOrNull(configIndex) == true
             val hasBlankAi = ctx.config.multiTextBlankAiFlags.getOrNull(configIndex)?.any { it } == true
             if (!fullAi && !hasBlankAi) return@mapNotNull null
+            val replay = ctx.reverseFill?.resolve(binding.configQuestionNum, ctx.threadName)
+            if (replay?.kind == "text" || replay?.kind == "multi_text") return@mapNotNull null
             configQuestionByCurrentNum[q.num] = binding.configQuestionNum
             q to maxOf(1, q.textInputs)
         }

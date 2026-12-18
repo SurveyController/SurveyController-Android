@@ -39,6 +39,21 @@ class ConfigCodecTest {
     }
 
     @Test
+    fun cityAndMissingAreaSurviveDesktopConfigImport() {
+        val question = SurveyQuestionMeta(num = 1, title = "地区", typeCode = "1", textInputs = 1)
+        val draft = SurveyConfigDraft.fromDefinition(
+            SurveyDefinition(SurveyProviderType.WJX, "https://www.wjx.cn/vm/demo.aspx", "示例", listOf(question)),
+        )
+        val saved = JSONObject(ConfigCodec.serialize(draft))
+        for (area in listOf("320600", 320600, JSONObject.NULL)) {
+            saved.put("proxy_area_code", area)
+            val loaded = ConfigCodec.deserialize(saved.toString())
+            val restored = ConfigCodec.deserialize(ConfigCodec.serialize(loaded))
+            assertEquals(if (area == JSONObject.NULL) null else "320600", restored.params.proxyAreaCode)
+        }
+    }
+
+    @Test
     fun preflight_rejects_duplicate_stable_ids() {
         val metas = (1..2).map { SurveyQuestionMeta(num = it, title = "题目 $it", typeCode = "3", options = 2) }
         val draft = SurveyConfigDraft.fromDefinition(

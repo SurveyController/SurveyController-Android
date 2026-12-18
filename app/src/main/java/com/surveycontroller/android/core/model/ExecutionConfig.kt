@@ -46,7 +46,7 @@ data class ExecutionConfig(
     val questionPsychoBiasMap: Map<Int, Any?> = emptyMap(),
     val questionsMetadata: Map<Int, SurveyQuestionMeta> = emptyMap(),
 
-    val psychoTargetAlpha: Double = 0.85,
+    val psychoTargetAlpha: Double = DEFAULT_TARGET_ALPHA,
 
     // ===== 运行参数 =====
     val numThreads: Int = 1,
@@ -115,3 +115,5 @@ data class ExecutionConfig(
         return question.num
     }
 }
+
+const val DEFAULT_TARGET_ALPHA = 0.75

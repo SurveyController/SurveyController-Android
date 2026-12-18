@@ -8,16 +8,17 @@ import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.core.network.HttpClient
 import com.surveycontroller.android.core.network.UserAgents
 import com.surveycontroller.android.core.questions.AnswerContext
+import com.surveycontroller.android.core.questions.HttpLogicPlanner
 import com.surveycontroller.android.core.questions.SurveyAnswerBuilder
 import com.surveycontroller.android.provider.ProviderAvailability
 import com.surveycontroller.android.provider.SubmitResult
 import com.surveycontroller.android.provider.SurveyDefinition
 import com.surveycontroller.android.provider.SurveyProvider
 import com.surveycontroller.android.provider.SurveyProviderType
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.roundToInt
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Credamo 见数适配器。复刻 credamo/provider/{parser,http_runtime}.py。
@@ -66,6 +67,7 @@ class CredamoProvider(
             val reason = q.unsupportedReason.ifBlank { q.providerType.ifBlank { q.typeCode } }
             return SubmitResult.Failure("见数第${q.num}题暂不支持：$reason")
         }
+        HttpLogicPlanner.fallbackIssue(runtimeMetas)?.let { return SubmitResult.ProviderUnavailable(it.message) }
         val submitQuestions = try {
             mergeSubmitQuestions(config, rawByNum)
         } catch (e: Exception) {
@@ -135,7 +137,9 @@ class CredamoProvider(
             ProviderAvailability.unavailableMessage("见数", payload)?.let { throw CredamoUnavailableException(it) }
             error("见数详情失败：${payload.optString("message")}")
         }
-        return payload.optJSONObject("data") ?: payload
+        val detail = payload.optJSONObject("data") ?: payload
+        if (CredamoApi.isPaused(detail)) throw CredamoUnavailableException("见数问卷已暂停")
+        return detail
     }
 
     private suspend fun initAnswer(origin: String, shortUrl: String, timeCode: String, ua: String, proxy: String?): Pair<String, Long>? {

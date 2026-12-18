@@ -103,6 +103,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
     val preflight = if (section == ConfigSection.CHECK) rememberPreflight(viewModel, state) else null
     var typeFilter by rememberSaveable { mutableStateOf<QuestionEntryType?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
+    var logicOnly by rememberSaveable(draft?.definition?.url) { mutableStateOf(false) }
     var showingRehearsal by remember { mutableStateOf(false) }
     var expandedQuestion by rememberSaveable { mutableStateOf<Int?>(null) }
     var targetQuestion by remember { mutableStateOf<Int?>(null) }
@@ -114,6 +115,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
             showingRehearsal = false
             section = ConfigSection.QUESTIONS
             typeFilter = null
+            logicOnly = false
             search = ""
             targetQuestion = number
             expandedQuestion = number
@@ -186,11 +188,18 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
                 when (section) {
                     ConfigSection.QUESTIONS -> {
                         val query = search.trim()
+                        val metaByNum = draft.definition.questions.associateBy { it.num }
+                        val logicNumbers = draft.definition.questions.filter {
+                            it.hasJump || it.hasDisplayCondition || it.hasDependentDisplayLogic
+                        }.map { it.num }.toSet()
                         val shown = draft.questions.withIndex().filter { (_, question) ->
                             (typeFilter == null || question.entryType == typeFilter) &&
-                                (query.isEmpty() || question.num.toString() == query || question.title.contains(query, ignoreCase = true))
+                                (!logicOnly || logicNumbers.isEmpty() || question.num in logicNumbers) &&
+                                (query.isEmpty() || question.num.toString() == query ||
+                                    metaByNum[question.num]?.displayNum?.toString() == query ||
+                                    question.title.contains(query, ignoreCase = true) ||
+                                    question.dimension?.contains(query, ignoreCase = true) == true)
                         }
-                        val metaByNum = draft.definition.questions.associateBy { it.num }
                         val suggestions = dimensionSuggestions(draft)
                         LazyColumn(
                             state = questionsList,
@@ -204,11 +213,18 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
                                         value = search,
                                         onValueChange = { search = it },
                                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                                        label = { Text("搜索题号或题目") },
+                                        label = { Text("搜索题号、题目或维度") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     TypeFilterRow(draft, typeFilter) { typeFilter = it }
+                                    if (logicNumbers.isNotEmpty()) {
+                                        androidx.compose.material3.FilterChip(
+                                            selected = logicOnly,
+                                            onClick = { logicOnly = !logicOnly },
+                                            label = { Text("只看有跳题或显示条件的题目（" + logicNumbers.size + "）") },
+                                        )
+                                    }
                                     OutlinedButton(onClick = onEditRules, modifier = Modifier.fillMaxWidth()) {
                                         Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(7.dp))
@@ -221,6 +237,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
                                 val question = indexed.value
                                 QuestionCard(
                                     question, metaByNum[question.num], suggestions, question.num == targetQuestion,
+                                    reverseFill = state.reverseFillSpec.takeIf { state.reverseFillEnabled },
                                     expanded = question.num == expandedQuestion,
                                     onToggle = {
                                         expandedQuestion = if (expandedQuestion == question.num) null else question.num
@@ -753,6 +770,7 @@ private fun ReverseFillRow(viewModel: MainViewModel) {
 @Composable
 private fun ReverseFillPreview(spec: ReverseFillSpec?) {
     if (spec == null) return
+    var expanded by remember(spec) { mutableStateOf(false) }
     val planCount = spec.questionPlans.size
     val headerMatched = spec.questionPlans.count { it.matchedByHeader }
     val fallbackMatched = planCount - headerMatched
@@ -763,6 +781,9 @@ private fun ReverseFillPreview(spec: ReverseFillSpec?) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        val full = spec.fullyCovered.size
+        val partial = spec.answerCounts.size - full
+        Text("$full 题由 Excel 完整提供，$partial 题同时使用 Excel 和题目配置", style = MaterialTheme.typography.bodySmall)
         spec.previewRows.take(3).forEach { row ->
             Text(
                 "样本 ${row.rowNumber}：识别 ${row.answeredQuestions}/${row.totalQuestions} 题",
@@ -770,10 +791,12 @@ private fun ReverseFillPreview(spec: ReverseFillSpec?) {
                 color = if (row.answeredQuestions < row.totalQuestions) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        spec.questionPlans.take(4).forEach { plan ->
+        spec.questionPlans.take(if (expanded) planCount else 4).forEach { plan ->
             val headers = plan.columnHeaders.filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "列 ${plan.columnIndexes.joinToString(",") { (it + 1).toString() }}" }
             val statusText = when {
                 plan.status != REVERSE_FILL_STATUS_REVERSE -> "（常规配置）"
+                plan.questionNum !in spec.fullyCovered ->
+                    "（" + (spec.samples.size - (spec.answerCounts[plan.questionNum] ?: 0)) + " 个样本使用题目配置）"
                 !plan.matchedByHeader -> "（顺序兜底）"
                 else -> ""
             }
@@ -781,21 +804,19 @@ private fun ReverseFillPreview(spec: ReverseFillSpec?) {
                 "第 ${plan.questionNum} 题：$headers$statusText",
                 style = MaterialTheme.typography.bodySmall,
                 color = if (plan.status != REVERSE_FILL_STATUS_REVERSE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (plan.status != REVERSE_FILL_STATUS_REVERSE && plan.detail.isNotBlank()) {
                 Text(
                     plan.detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (spec.questionPlans.size > 4) {
-            Text("另有 ${spec.questionPlans.size - 4} 道题已匹配", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (planCount > 4) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "收起题目映射" else "查看全部 $planCount 道题的映射")
+            }
         }
     }
 }
@@ -841,6 +862,7 @@ private fun QuestionCard(
     meta: SurveyQuestionMeta?,
     dimensionSuggestions: List<String>,
     highlighted: Boolean,
+    reverseFill: ReverseFillSpec?,
     expanded: Boolean,
     onToggle: () -> Unit,
     update: ((QuestionConfigDraft) -> QuestionConfigDraft) -> Unit,
@@ -865,7 +887,13 @@ private fun QuestionCard(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(q.title.ifBlank { "未命名题目" }, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text(entryTypeLabel(q.entryType), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val summary = listOfNotNull(
+                    entryTypeLabel(q.entryType), q.dimension?.takeIf { it.isNotBlank() },
+                    "跳题".takeIf { meta?.hasJump == true },
+                    "条件显示".takeIf { meta?.hasDisplayCondition == true },
+                    "控制显示".takeIf { meta?.hasDependentDisplayLogic == true },
+                ).joinToString(" · ")
+                Text(summary, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 contentDescription = if (expanded) "收起第 ${q.num} 题" else "展开第 ${q.num} 题")
@@ -873,6 +901,15 @@ private fun QuestionCard(
         if (!expanded) return@StudioCard
         Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
             QuestionStatusBadges(q, meta)
+            reverseFill?.answerCounts?.get(q.num)?.let { count ->
+                val remaining = reverseFill.samples.size - count
+                Text(
+                    if (remaining == 0) "此题全部使用 Excel 答案，以下配置保留备用"
+                    else "此题有 $count 个样本使用 Excel，另有 $remaining 个样本使用以下配置",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             QuestionMediaPreview(meta)
 
             when (q.entryType) {

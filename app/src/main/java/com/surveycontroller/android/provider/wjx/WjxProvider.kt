@@ -32,10 +32,10 @@ class WjxProvider(
         repeat(parseRetryAttempts) { attempt ->
             try {
                 val resp = http.get(url, headers = UserAgents.DEFAULT_HEADERS, timeoutSeconds = 12)
-                val (parsedQuestions, title) = WjxHtmlParser.parse(resp.body)
-                val questions = WjxMultilevel.loadOptions(parsedQuestions, resp.body, url, http)
+                val parsed = WjxHtmlParser.parseDefinition(resp.body, url)
+                val questions = WjxMultilevel.loadOptions(parsed.questions, resp.body, url, http)
                 if (questions.isNotEmpty() || attempt == parseRetryAttempts - 1) {
-                    return SurveyDefinition(SurveyProviderType.WJX, url, title, questions)
+                    return parsed.copy(questions = questions)
                 }
             } catch (e: WjxPageStateException) {
                 throw e

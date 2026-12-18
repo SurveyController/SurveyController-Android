@@ -5,6 +5,8 @@ import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.core.network.HttpClient
 import com.surveycontroller.android.core.network.UserAgents
 import com.surveycontroller.android.provider.ProviderAvailability
+import com.surveycontroller.android.provider.SurveyTime
+import com.surveycontroller.android.provider.integerField
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -69,13 +71,20 @@ object TencentApi {
         return "$base?$query"
     }
 
-    fun ensureOk(payload: JSONObject, endpoint: String): JSONObject {
+    fun ensureOk(payload: JSONObject, endpoint: String, meta: JSONObject? = null): JSONObject {
         val code = payload.optString("code").uppercase()
         if (code != "OK" && code != "0") {
             ProviderAvailability.unavailableMessage("腾讯问卷", payload)?.let { throw TencentUnavailableException(it) }
             error("腾讯问卷接口返回异常（$endpoint）：${payload.opt("code") ?: "unknown"}")
         }
-        return payload.optJSONObject("data") ?: error("腾讯问卷接口缺少 data 对象：$endpoint")
+        val data = payload.optJSONObject("data") ?: error("腾讯问卷接口缺少 data 对象：$endpoint")
+        if (endpoint == "meta" && data.integerField("status") == 3L) {
+            throw TencentUnavailableException("腾讯问卷已停止收集")
+        }
+        if (endpoint == "questions" && data.integerField("code") == 20001L) {
+            throw TencentUnavailableException(SurveyTime.notOpen(meta?.integerField("started_on")))
+        }
+        return data
     }
 
     /** 标准化题目列表（保留暂不支持题型，避免静默漏题），分配 1-based 题号。 */

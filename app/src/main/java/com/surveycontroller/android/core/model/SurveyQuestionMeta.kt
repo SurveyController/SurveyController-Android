@@ -64,6 +64,9 @@ data class JumpRule(
     val targetQuestion: Int?,
     val optionText: String? = null,
     val terminates: Boolean = false,
+    val conditionMode: String = "selected",
+    val conditionValue: String? = null,
+    val rejectsSurvey: Boolean = false,
 )
 
 /** 显隐条件：当来源题 conditionQuestionNum 以 mode 命中指定选项时，本题可见。 */
@@ -71,6 +74,7 @@ data class DisplayCondition(
     val conditionQuestionNum: Int,
     val conditionMode: String = "selected",      // selected / not_selected
     val conditionOptionIndices: List<Int> = emptyList(),
+    val evaluateInOrder: Boolean = false,
 )
 
 /** 控制显示目标：本题选中条件选项时控制 targetQuestionNum 的显示。 */
@@ -78,6 +82,7 @@ data class DisplayTarget(
     val targetQuestionNum: Int,
     val conditionMode: String = "selected",
     val conditionOptionIndices: List<Int> = emptyList(),
+    val evaluateInOrder: Boolean = false,
 )
 
 /** 题目/选项/矩阵行附带媒体。当前先保存图片元数据，供配置页提示与后续预览使用。 */

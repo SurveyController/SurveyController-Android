@@ -8,4 +8,5 @@ data class SurveyDefinition(
     val url: String,
     val title: String = "",
     val questions: List<SurveyQuestionMeta> = emptyList(),
+    val allowWeixin: Boolean? = null,
 )

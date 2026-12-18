@@ -74,6 +74,9 @@ object ConfigPreflight {
         val errors = mutableListOf<Issue>()
         val warnings = mutableListOf<Issue>()
         val metaByNum = draft.definition.questions.associateBy { it.num }
+        if (draft.definition.provider == SurveyProviderType.WJX && draft.definition.allowWeixin == true) {
+            warnings.add(Issue(Severity.WARNING, "该问卷仅限微信内作答", "请在微信中打开原链接"))
+        }
         val questionIds = ConfigCodec.resolvedQuestionIds(draft)
         if (questionIds.size != questionIds.toSet().size) {
             errors.add(Issue(Severity.ERROR, "运行计划包含重复的题目 ID", "请重新解析问卷并检查配置中的重复题目"))
@@ -105,6 +108,9 @@ object ConfigPreflight {
             errors.add(Issue(Severity.ERROR, "问卷逻辑无法安全执行", issue.message, issue.questionNumber))
         }
 
+        val covered = if (options.reverseFillEnabled && draft.definition.provider == SurveyProviderType.WJX) {
+            options.reverseFillSpec?.fullyCovered.orEmpty()
+        } else emptySet()
         val configuredNums = mutableSetOf<Int>()
         for (q in draft.questions) {
             configuredNums.add(q.num)
@@ -119,7 +125,11 @@ object ConfigPreflight {
             }
             if (meta.unsupported) continue
 
-            validateQuestion(q, meta, errors, warnings)
+            if (q.num in covered) {
+                validateQuestionShape(q, meta, errors)
+            } else {
+                validateQuestion(q, meta, errors, warnings)
+            }
         }
 
         val missingConfigured = draft.definition.questions
@@ -140,10 +150,11 @@ object ConfigPreflight {
 
         validateAnswerRules(draft, metaByNum, errors)
 
-        if (usesAiText(draft) && !options.customAiEnabled) {
+        val needsAi = usesAiText(draft, covered)
+        if (needsAi && !options.customAiEnabled) {
             errors.add(Issue(Severity.ERROR, "AI 填空尚未配置", "请启用并配置自定义 AI，或调整使用 AI 的题目"))
         }
-        if (usesAiText(draft) && options.customAiEnabled) {
+        if (needsAi && options.customAiEnabled) {
             validateCustomAiOptions(options, errors, warnings)
         }
 
@@ -936,8 +947,9 @@ object ConfigPreflight {
         return blankCount > 0 && (0 until blankCount).all { q.multiTextBlankAiFlags.getOrNull(it) == true }
     }
 
-    private fun usesAiText(draft: SurveyConfigDraft): Boolean =
+    private fun usesAiText(draft: SurveyConfigDraft, covered: Set<Int>): Boolean =
         draft.questions.any { question ->
+            if (question.num in covered) return@any false
             question.useAiText || question.multiTextBlankAiFlags.any { it } ||
                 question.optionFillTexts.any { it?.trim() == OPTION_FILL_AI_TOKEN } ||
                 question.optionFillCandidates.values.flatten().any { it.trim() == OPTION_FILL_AI_TOKEN }

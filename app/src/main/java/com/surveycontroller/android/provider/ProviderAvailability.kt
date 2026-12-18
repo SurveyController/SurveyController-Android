@@ -45,3 +45,9 @@ object ProviderAvailability {
         return unavailableKeywords.any { lower.contains(it.lowercase()) }
     }
 }
+
+internal fun JSONObject.integerField(name: String): Long? = when (val value = opt(name)) {
+    is Int -> value.toLong()
+    is Long -> value
+    else -> null
+}

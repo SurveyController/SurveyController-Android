@@ -1,10 +1,11 @@
 package com.surveycontroller.android.data
 
-import com.surveycontroller.android.core.model.QuestionEntryType
+import com.surveycontroller.android.core.model.DEFAULT_TARGET_ALPHA
 import com.surveycontroller.android.core.model.DisplayCondition
 import com.surveycontroller.android.core.model.DisplayTarget
 import com.surveycontroller.android.core.model.ExecutionConfig
 import com.surveycontroller.android.core.model.JumpRule
+import com.surveycontroller.android.core.model.QuestionEntryType
 import com.surveycontroller.android.core.model.QuestionMedia
 import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.core.questions.AnswerRule
@@ -35,7 +36,7 @@ object ConfigCodec {
     private const val MAX_ANSWER_DURATION_SECONDS = 30 * 60
     private val VALID_PROXY_SOURCES = setOf("default", "benefit", "custom")
     private val LEGACY_CONFIG_KEYS = listOf("random_proxy_api", "ai_enabled")
-    private val VALID_LOGIC_PARSE_STATUSES = setOf("complete", "none", "unknown")
+    private val VALID_LOGIC_PARSE_STATUSES = setOf("complete", "none", "unknown", "incomplete")
     private val TERMINATE_JUMP_KEYWORDS = listOf("结束作答", "结束答题", "结束填写", "终止作答", "停止作答")
 
     fun serialize(draft: SurveyConfigDraft, includeSecrets: Boolean = false): String {
@@ -46,6 +47,7 @@ object ConfigCodec {
         root.put("config_schema_version", LEGACY_SCHEMA_VERSION)
         root.put("url", SurveyProviderType.normalizeParseUrl(def.url))
         root.put("survey_title", def.title)
+        def.allowWeixin?.let { root.put("allow_weixin", it) }
         root.put("survey_provider", def.provider.id)
         root.put("target", p.targetNum)
         root.put("threads", p.numThreads)
@@ -160,18 +162,23 @@ object ConfigCodec {
         rule.targetQuestion?.let { put("jumpto", it) }
         rule.optionText?.takeIf { it.isNotBlank() }?.let { put("option_text", it) }
         put("terminates_survey", rule.terminates)
+        if (rule.conditionMode != "selected") put("condition_mode", rule.conditionMode)
+        rule.conditionValue?.let { put("condition_value", it) }
+        if (rule.rejectsSurvey) put("rejects_survey", true)
     }
 
     private fun serializeDisplayCondition(condition: DisplayCondition): JSONObject = JSONObject().apply {
         put("condition_question_num", condition.conditionQuestionNum)
         put("condition_mode", condition.conditionMode)
         put("condition_option_indices", JSONArray(condition.conditionOptionIndices))
+        if (condition.evaluateInOrder) put("evaluate_in_order", true)
     }
 
     private fun serializeDisplayTarget(target: DisplayTarget): JSONObject = JSONObject().apply {
         put("target_question_num", target.targetQuestionNum)
         put("condition_mode", target.conditionMode)
         put("condition_option_indices", JSONArray(target.conditionOptionIndices))
+        if (target.evaluateInOrder) put("evaluate_in_order", true)
     }
 
     private fun serializeQuestionMedia(media: QuestionMedia): JSONObject = JSONObject().apply {
@@ -362,7 +369,10 @@ object ConfigCodec {
         root.optJSONArray("questions_info")?.let { arr ->
             for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { metas.add(deserializeMeta(it, provider.id)) }
         }
-        val def = SurveyDefinition(provider, SurveyProviderType.normalizeParseUrl(root.optString("url")), root.optString("survey_title"), metas)
+        val def = SurveyDefinition(
+            provider, SurveyProviderType.normalizeParseUrl(root.optString("url")), root.optString("survey_title"), metas,
+            allowWeixin = root.opt("allow_weixin") as? Boolean,
+        )
         val answerDuration = normalizeAnswerDurationRange(root.opt("answer_duration"))
 
         val params = RunParamsDraft(
@@ -377,13 +387,13 @@ object ConfigCodec {
             randomProxyIpEnabled = root.optBoolean("random_ip_enabled", false),
             proxySource = normalizeProxySource(root.optString("proxy_source", "default")),
             customProxyApi = root.optString("custom_proxy_api", ""),
-            proxyAreaCode = root.optString("proxy_area_code", "").ifBlank { null },
+            proxyAreaCode = root.opt("proxy_area_code")?.takeUnless { it == JSONObject.NULL }?.toString()?.trim()?.ifBlank { null },
             randomUserAgentEnabled = root.optBoolean("random_ua_enabled", false),
             randomUserAgentRatios = normalizeUserAgentRatios(root.optJSONObject("random_ua_ratios").toStringIntMap()),
             stopOnFailEnabled = root.optBoolean("fail_stop_enabled", true),
             failThreshold = root.optInt("fail_threshold", 5),
             reliabilityModeEnabled = root.optBoolean("reliability_mode_enabled", true),
-            psychoTargetAlpha = root.optDouble("psycho_target_alpha", 0.85),
+            psychoTargetAlpha = root.optDouble("psycho_target_alpha", DEFAULT_TARGET_ALPHA),
             pauseOnAliyunCaptcha = root.optBoolean("pause_on_aliyun_captcha", true),
             aiMode = "provider",
         )
@@ -773,12 +783,15 @@ object ConfigCodec {
         if (this == null) return emptyList()
         return (0 until length()).mapNotNull { idx ->
             val item = optJSONObject(idx) ?: return@mapNotNull null
-            val target = if (item.has("jumpto") && !item.isNull("jumpto")) item.optInt("jumpto") else null
+            val target = item.optInt("jumpto", item.optInt("target_question")).takeIf { it > 0 }
             val optionText = item.optString("option_text", "").ifBlank { null }
             JumpRule(
                 optionIndex = item.optInt("option_index", -1),
                 targetQuestion = target,
                 optionText = optionText,
+                conditionMode = item.optString("condition_mode", "selected"),
+                conditionValue = item.opt("condition_value") as? String,
+                rejectsSurvey = item.optBoolean("rejects_survey"),
                 terminates = if (item.has("terminates_survey")) {
                     item.optBoolean("terminates_survey", false)
                 } else {
@@ -796,6 +809,7 @@ object ConfigCodec {
                 conditionQuestionNum = item.optInt("condition_question_num"),
                 conditionMode = item.optString("condition_mode", "selected").ifBlank { "selected" },
                 conditionOptionIndices = item.optJSONArray("condition_option_indices").toIntList(),
+                evaluateInOrder = item.optBoolean("evaluate_in_order"),
             )
         }
     }
@@ -808,6 +822,7 @@ object ConfigCodec {
                 targetQuestionNum = item.optInt("target_question_num"),
                 conditionMode = item.optString("condition_mode", "selected").ifBlank { "selected" },
                 conditionOptionIndices = item.optJSONArray("condition_option_indices").toIntList(),
+                evaluateInOrder = item.optBoolean("evaluate_in_order"),
             )
         }
     }

@@ -1,5 +1,6 @@
 package com.surveycontroller.android.data
 
+import com.surveycontroller.android.core.model.DEFAULT_TARGET_ALPHA
 import com.surveycontroller.android.core.model.QuestionEntryType
 import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.provider.SurveyDefinition
@@ -81,7 +82,7 @@ data class RunParamsDraft(
     val stopOnFailEnabled: Boolean = true,
     val failThreshold: Int = 5,
     val reliabilityModeEnabled: Boolean = true,
-    val psychoTargetAlpha: Double = 0.85,
+    val psychoTargetAlpha: Double = DEFAULT_TARGET_ALPHA,
     val pauseOnAliyunCaptcha: Boolean = true,
     val aiMode: String = "provider",
 )

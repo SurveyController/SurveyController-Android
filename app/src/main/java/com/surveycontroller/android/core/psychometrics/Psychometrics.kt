@@ -1,5 +1,6 @@
 package com.surveycontroller.android.core.psychometrics
 
+import com.surveycontroller.android.core.model.DEFAULT_TARGET_ALPHA
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.ln
@@ -83,8 +84,8 @@ object PsychoMath {
     }
 
     fun normalizeTargetAlpha(value: Double?): Double {
-        val a = value ?: 0.85
-        if (a.isNaN()) return 0.85
+        val a = value ?: DEFAULT_TARGET_ALPHA
+        if (a.isNaN()) return DEFAULT_TARGET_ALPHA
         return a.coerceIn(0.60, 0.95)
     }
 }

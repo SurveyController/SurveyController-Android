@@ -45,13 +45,17 @@ class TencentProvider(
                     TencentApi.request(http, surveyId, "meta", hash, headers, mapOf("locale" to locale)), "meta",
                 )
                 val qData = TencentApi.ensureOk(
-                    TencentApi.request(http, surveyId, "questions", hash, headers, mapOf("locale" to locale)), "questions",
+                    TencentApi.request(http, surveyId, "questions", hash, headers, mapOf("locale" to locale)), "questions", meta,
                 )
                 val questionsJson = qData.optJSONArray("questions") ?: continue
-                val questions = TencentLogic.attach(TencentApi.standardize(questionsJson), questionsJson)
+                val questions = TencentLogic.attach(TencentApi.standardize(questionsJson), questionsJson, meta.opt("rule"))
                 if (questions.isNotEmpty()) {
                     return SurveyDefinition(SurveyProviderType.QQ, url, TencentApi.normalizeText(meta.optString("title")), questions)
                 }
+            } catch (e: TencentUnavailableException) {
+                throw e
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 lastErr = e
             }

@@ -1085,12 +1085,13 @@ class WjxHtmlParserTest {
               </div>
               <div topic="2" type="1"><input type="text" verify="姓名"></div>
               <div topic="3" type="9" gapfill="1" style="display:none" relation="0"></div>
+              <div style="display:none"><div topic="4" type="9" gapfill="1" relation="-1"></div></div>
             </fieldset></div>
         """.trimIndent()
 
         val (questions, _) = WjxHtmlParser.parse(html)
         assertEquals(listOf(3, 1), questions.map { it.textInputs })
-        assertEquals(listOf(3), WjxHtmlParser.emptyGapfillQuestionNumbers(html))
+        assertEquals(listOf(3, 4), WjxHtmlParser.emptyGapfillQuestionNumbers(html))
         assertEquals(listOf("姓名", "年龄", "电话"), questions[0].textInputLabels)
         assertEquals(listOf("姓名"), questions[1].textInputLabels)
         val definition = SurveyDefinition(SurveyProviderType.WJX, "https://example.invalid/name", "姓名", questions)

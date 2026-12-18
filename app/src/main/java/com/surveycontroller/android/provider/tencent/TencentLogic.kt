@@ -45,7 +45,73 @@ object TencentLogic {
         return null
     }
 
-    fun attach(metas: List<SurveyQuestionMeta>, rawQuestions: JSONArray): List<SurveyQuestionMeta> {
+    private fun parseModel(
+        rule: Any?, metas: List<SurveyQuestionMeta>, raw: JSONArray,
+        jump: (Int, JumpRule) -> Unit, show: (Int, Int, List<Int>) -> Unit,
+    ) {
+        val doc = when (rule) {
+            null, JSONObject.NULL, "" -> return
+            is JSONObject -> rule
+            is String -> try { JSONObject(rule) } catch (_: org.json.JSONException) {
+                error("腾讯问卷元数据 rule 格式异常")
+            }
+            else -> error("腾讯问卷元数据 rule 格式异常")
+        }
+        if (!doc.has("model")) return
+        val model = doc.optJSONArray("model") ?: error("腾讯问卷元数据 rule.model 格式异常")
+        if (model.length() == 0) return
+        require(doc.opt("version") == "3.0") { "暂不支持该版本的腾讯问卷逻辑" }
+        val byId = metas.filterNot { it.isDescription }.associateBy { it.providerQuestionId }
+        val options = mutableMapOf<String, JSONArray>()
+        for (i in 0 until raw.length()) {
+            val item = raw.optJSONObject(i) ?: continue
+            if (item.optString("type").equals("description", true)) continue
+            val id = item.optString("id").trim()
+            require(id.isNotEmpty() && id !in options) { "腾讯问卷题目 ID 缺失或重复" }
+            options[id] = item.optJSONArray("options") ?: JSONArray()
+        }
+        val end = metas.maxOf { it.num } + 1
+        for (i in 0 until model.length()) {
+            fun invalid(): Nothing = error("腾讯问卷第 " + (i + 1) + " 条逻辑规则无效或暂不支持")
+            val statement = model.optJSONObject(i) ?: invalid()
+            val groups = statement.optJSONArray("condition") ?: invalid()
+            val condition = groups.optJSONObject(0)?.optJSONObject("condition") ?: invalid()
+            val subjects = condition.optJSONArray("subjects") ?: invalid()
+            val actions = statement.optJSONArray("expects") ?: invalid()
+            if (statement.opt("type") != "ConditionStatement" || groups.length() != 1 ||
+                condition.opt("action") != "selectOn" || actions.length() == 0) invalid()
+            val id = (subjects.opt(0) as? String)?.substringBefore("::") ?: invalid()
+            val source = byId[id]?.num ?: invalid()
+            val choices = options[id] ?: invalid()
+            val indices = (0 until subjects.length()).map { index ->
+                val parts = (subjects.opt(index) as? String)?.split("::") ?: invalid()
+                if (parts.size != 2 || parts[0] != id || parts[1].isEmpty()) invalid()
+                (0 until choices.length()).singleOrNull { choices.optJSONObject(it)?.opt("id") == parts[1] } ?: invalid()
+            }.distinct()
+            for (k in 0 until actions.length()) {
+                val action = actions.optJSONObject(k) ?: invalid()
+                when (action.opt("action")) {
+                    "BranchToAction" -> {
+                        if (action.opt("from") != id) invalid()
+                        val to = action.opt("to") as? String ?: invalid()
+                        val target = if (to == "END") end else byId[to]?.num ?: invalid()
+                        for (index in indices) jump(source, JumpRule(index, target, terminates = to == "END"))
+                    }
+                    "ShowAction" -> {
+                        val objects = action.optJSONArray("objects") ?: invalid()
+                        if (objects.length() == 0) invalid()
+                        for (j in 0 until objects.length()) {
+                            val target = objects.opt(j) as? String ?: invalid()
+                            show(source, byId[target]?.num ?: invalid(), indices)
+                        }
+                    }
+                    else -> invalid()
+                }
+            }
+        }
+    }
+
+    fun attach(metas: List<SurveyQuestionMeta>, rawQuestions: JSONArray, rule: Any? = null): List<SurveyQuestionMeta> {
         if (metas.isEmpty()) return metas
         val numByProviderId = HashMap<String, Int>()
         val firstNumByPageId = HashMap<String, Int>()
@@ -64,6 +130,16 @@ object TencentLogic {
         val hasDisplayByNum = HashSet<Int>()
         val hasDependentDisplayByNum = HashSet<Int>()
         val exactParsedByNum = HashSet<Int>()
+        val invalidByNum = HashSet<Int>()
+        parseModel(rule, metas, rawQuestions, jump = { source, item ->
+            jumpByNum.getOrPut(source) { mutableListOf() }.add(item)
+            exactParsedByNum.add(source)
+        }, show = { source, target, indices ->
+            displayByNum.getOrPut(target) { mutableListOf() }.add(DisplayCondition(source, "selected", indices))
+            targetsByNum.getOrPut(source) { mutableListOf() }.add(DisplayTarget(target, "selected", indices))
+            exactParsedByNum.add(source)
+            exactParsedByNum.add(target)
+        })
 
         for (i in 0 until rawQuestions.length()) {
             val rawQ = rawQuestions.optJSONObject(i) ?: continue
@@ -79,6 +155,7 @@ object TencentLogic {
                 hasJumpByNum.add(num)
                 exactParsedByNum.add(num)
             } else if (!isEmptyish(rawGoto)) {
+                invalidByNum.add(num)
                 hasJumpByNum.add(num)
             }
 
@@ -93,12 +170,15 @@ object TencentLogic {
                     hasJumpByNum.add(num)
                     exactParsedByNum.add(num)
                 } else if (!isEmptyish(optionGoto)) {
+                    invalidByNum.add(num)
                     hasJumpByNum.add(num)
                 }
                 val display = opt.opt("display")
                 if (!isEmptyish(display)) {
                     hasDependentDisplayByNum.add(num)
-                    for (targetQid in collectRefs(display, questionIdRe)) {
+                    val references = collectRefs(display, questionIdRe)
+                    if (references.isEmpty() || references.any { it !in numByProviderId }) invalidByNum.add(num)
+                    for (targetQid in references) {
                         val targetNum = numByProviderId[targetQid] ?: continue
                         displayByNum.getOrPut(targetNum) { mutableListOf() }.add(
                             DisplayCondition(conditionQuestionNum = num, conditionMode = "selected", conditionOptionIndices = listOf(oi)),
@@ -137,7 +217,7 @@ object TencentLogic {
         }
 
         return metas.map { m ->
-            val jumps = jumpByNum[m.num]?.distinct().orEmpty()
+            val jumps = jumpByNum[m.num]?.distinctBy { it.optionIndex to it.targetQuestion }.orEmpty()
             val displays = displayByNum[m.num]?.distinct().orEmpty()
             val targets = targetsByNum[m.num]?.distinct().orEmpty()
             val hasJump = m.num in hasJumpByNum || jumps.isNotEmpty()
@@ -146,7 +226,8 @@ object TencentLogic {
             val hasAnyLogic = hasJump || hasDisplay || hasTargets
             val status = when {
                 !hasAnyLogic -> m.logicParseStatus
-                m.num in exactParsedByNum -> "complete"
+                m.num in invalidByNum && m.num in exactParsedByNum -> "incomplete"
+                m.num in exactParsedByNum && (!hasDisplay || displays.isNotEmpty()) -> "complete"
                 else -> "unknown"
             }
             m.copy(

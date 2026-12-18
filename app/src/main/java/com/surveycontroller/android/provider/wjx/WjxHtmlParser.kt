@@ -2,6 +2,11 @@ package com.surveycontroller.android.provider.wjx
 
 import com.surveycontroller.android.core.model.QuestionMedia
 import com.surveycontroller.android.core.model.SurveyQuestionMeta
+import com.surveycontroller.android.provider.SurveyDefinition
+import com.surveycontroller.android.provider.SurveyProviderType
+import com.surveycontroller.android.provider.SurveyTime
+import java.time.DateTimeException
+import java.time.LocalDateTime
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
@@ -31,15 +36,18 @@ object WjxHtmlParser {
     private val notOpenTimeRe = Regex("""此问卷将于\s*(\d{4}[-/]\d{1,2}[-/]\d{1,2}\s+\d{1,2}:\d{2})\s*开放""")
 
     fun parse(html: String): Pair<List<SurveyQuestionMeta>, String> {
-        raisePageStateErrors(html)
+        val parsed = parseDefinition(html, "")
+        return parsed.questions to parsed.title
+    }
+
+    internal fun parseDefinition(html: String, url: String): SurveyDefinition {
         val doc = Jsoup.parse(html)
-        val title = extractTitle(doc)
-        val questions = parseQuestions(doc)
-        return questions to title
+        val allowWeixin = raisePageStateErrors(doc)
+        return SurveyDefinition(SurveyProviderType.WJX, url, extractTitle(doc), parseQuestions(doc), allowWeixin)
     }
 
     fun assertAnswerable(html: String) {
-        raisePageStateErrors(html)
+        raisePageStateErrors(Jsoup.parse(html))
     }
 
     private fun extractTitle(doc: Document): String {
@@ -81,12 +89,49 @@ object WjxHtmlParser {
         return withoutSuffix.trim(' ', '-', '_', '|')
     }
 
-    private fun raisePageStateErrors(html: String) {
-        val doc = Jsoup.parse(html)
-        val text = normalizeHtmlText(doc.text())
-        if (text.isEmpty()) return
-        val compact = text.replace(Regex("\\s+"), "")
+    private val weixinPattern = Regex("""(?m)^[ \t]*var[ \t]+allowWeiXin[ \t]*=[ \t]*([01])[ \t]*;""")
+    private val runningPattern = Regex("""(?m)^[ \t]*var[ \t]+isRunning[ \t]*=[ \t]*([01])[ \t]*;""")
+    private val timePattern = Regex("""(?m)^[ \t]*var[ \t]+nowTime[ \t]*=[ \t]*"([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})"[ \t]*;""")
+
+    private fun checkServerState(doc: Document): Boolean? {
+        val scripts = doc.select("script:not([src])")
+            .filter { it.attr("type") in setOf("", "text/javascript", "application/javascript") }
+            .map { it.data() }
+        fun field(pattern: Regex, name: String): String? {
+            val values = scripts.flatMap { pattern.findAll(it).map { match -> match.groupValues[1] } }.distinct()
+            if (values.size > 1) throw WjxPageStateException("问卷星返回的 $name 值冲突，无法判断开放状态")
+            return values.singleOrNull()
+        }
+        val running = field(runningPattern, "isRunning")
+        val now = field(timePattern, "nowTime")
+        val countdowns = doc.select("div#divstarttime[left]")
+        if (countdowns.isNotEmpty()) {
+            val raw = countdowns.singleOrNull()?.attr("left")
+            val left = raw?.takeIf { it.all { c -> c in '0'..'9' } }?.toLongOrNull()
+                ?: throw WjxPageStateException("问卷星返回的开放倒计时无效")
+            if (left > 0) {
+                val time = try {
+                    if (now == null) throw WjxPageStateException("问卷星缺少服务器时间，无法计算开放时间")
+                    LocalDateTime.parse(now, SurveyTime.format).plusSeconds(left)
+                } catch (_: DateTimeException) {
+                    throw WjxPageStateException("问卷星返回的开放时间无效")
+                } catch (_: ArithmeticException) {
+                    throw WjxPageStateException("问卷开放时间超出有效范围")
+                }
+                if (time.year !in 1..9999) throw WjxPageStateException("问卷开放时间超出有效范围")
+                throw WjxPageStateException(SurveyTime.notOpen(time))
+            }
+        }
+        if (running == "0") throw WjxPageStateException("该问卷已停止，无法作答")
+        return field(weixinPattern, "allowWeiXin")?.let { it == "1" }
+    }
+
+    private fun raisePageStateErrors(doc: Document): Boolean? {
+        val allowWeixin = checkServerState(doc)
         val hasQuestionContent = htmlHasQuestionContent(doc)
+        val text = normalizeHtmlText(if (hasQuestionContent) doc.select("#divWorkError, #divTip").text() else doc.text())
+        if (text.isEmpty()) return allowWeixin
+        val compact = text.replace(Regex("\\s+"), "")
         if (isPausedSurveyText(text, compact)) {
             throw WjxPageStateException("该问卷已暂停，暂时无法填写")
         }
@@ -99,6 +144,7 @@ object WjxHtmlParser {
         buildNotOpenSurveyMessage(text, compact, hasQuestionContent)?.let { message ->
             throw WjxPageStateException(message)
         }
+        return allowWeixin
     }
 
     private fun htmlHasQuestionContent(doc: Document): Boolean {
@@ -961,7 +1007,7 @@ object WjxHtmlParser {
     private fun isHiddenEmptyGapfillPlaceholder(div: Element, typeCode: String): Boolean =
         typeCode == "9" &&
             div.attr("gapfill").trim() == "1" &&
-            div.attr("relation").trim() in setOf("", "0") &&
+            div.attr("relation").trim() in setOf("", "0", "-1") &&
             questionOrAncestorsAreHidden(div) &&
             countTextInputs(div) == 0
 

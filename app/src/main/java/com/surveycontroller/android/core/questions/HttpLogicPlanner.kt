@@ -1,6 +1,7 @@
 package com.surveycontroller.android.core.questions
 
 import com.surveycontroller.android.core.model.AnswerAction
+import com.surveycontroller.android.core.model.JumpRule
 import com.surveycontroller.android.core.model.SurveyQuestionMeta
 
 /**
@@ -24,7 +25,7 @@ object HttpLogicPlanner {
     private fun questionHasLogic(q: SurveyQuestionMeta): Boolean =
         q.hasJump || q.hasDisplayCondition || q.hasDependentDisplayLogic
 
-    private fun ruleTerminates(rule: com.surveycontroller.android.core.model.JumpRule): Boolean {
+    private fun ruleTerminates(rule: JumpRule): Boolean {
         if (rule.terminates) return true
         val text = rule.optionText?.trim().orEmpty()
         return text.isNotEmpty() && TERMINATE_KEYWORDS.any { it in text }
@@ -55,12 +56,12 @@ object HttpLogicPlanner {
                 val src = cond.conditionQuestionNum
                 val mode = cond.conditionMode.trim().ifEmpty { "selected" }
                 if (src <= 0) return LogicIssue(q.num, "第${q.num}题显隐条件缺少来源题号")
-                if (src >= q.num) return LogicIssue(q.num, "第${q.num}题显隐条件依赖未来题目")
+                if (src == q.num || (src > q.num && !cond.evaluateInOrder)) return LogicIssue(q.num, "第${q.num}题显隐条件依赖未来题目")
                 if (mode !in SUPPORTED_CONDITION_MODES) return LogicIssue(q.num, "第${q.num}题显隐条件模式不支持：$mode")
             }
             for (target in q.controlsDisplayTargets) {
                 val mode = target.conditionMode.trim().ifEmpty { "selected" }
-                if (target.targetQuestionNum <= q.num) return LogicIssue(q.num, "第${q.num}题控制显示规则存在回跳")
+                if (target.targetQuestionNum == q.num || (target.targetQuestionNum < q.num && !target.evaluateInOrder)) return LogicIssue(q.num, "第${q.num}题控制显示规则存在回跳")
                 if (mode !in SUPPORTED_CONDITION_MODES) return LogicIssue(q.num, "第${q.num}题控制显示模式不支持：$mode")
             }
             for (rule in q.jumpRules) {
@@ -104,19 +105,30 @@ object HttpLogicPlanner {
 
     private fun resolveJumpTarget(q: SurveyQuestionMeta, action: AnswerAction): Pair<Int?, Boolean> {
         val selected = actionSelectedIndices(action)
-        var unconditionalTarget: Int? = null
-        var unconditionalTerminates = false
-        for (rule in q.jumpRules) {
-            val target = rule.targetQuestion ?: 0
-            if (target <= 0) continue
-            val terminates = ruleTerminates(rule)
-            if (rule.optionIndex < 0) {
-                if (unconditionalTarget == null) { unconditionalTarget = target; unconditionalTerminates = terminates }
-                continue
-            }
-            if (rule.optionIndex in selected) return target to terminates
+        var fallback: JumpRule? = null
+        fun destination(rule: JumpRule): Pair<Int?, Boolean> {
+            check(!rule.rejectsSurvey) { "第" + q.num + "题触发问卷拒收规则" }
+            return rule.targetQuestion to ruleTerminates(rule)
         }
-        return unconditionalTarget to unconditionalTerminates
+        for (rule in q.jumpRules) {
+            if ((rule.targetQuestion ?: 0) <= 0) continue
+            val matches = when (rule.conditionMode) {
+                "text_equals", "text_not_equals" -> {
+                    val text = action.textValues.map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+                    (text == rule.conditionValue) == (rule.conditionMode == "text_equals")
+                }
+                "not_selected" -> rule.optionIndex !in selected
+                else -> {
+                    if (rule.optionIndex < 0) {
+                        if (fallback == null) fallback = rule
+                        continue
+                    }
+                    rule.optionIndex in selected
+                }
+            }
+            if (matches) return destination(rule)
+        }
+        return fallback?.let { destination(it) } ?: (null to false)
     }
 
     /** 构建逻辑计划。build 每题调用 buildAction；返回 null 视为不支持纯 HTTP。 */

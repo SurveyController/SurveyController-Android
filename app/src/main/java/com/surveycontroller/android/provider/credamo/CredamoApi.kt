@@ -4,11 +4,12 @@ import android.net.Uri
 import com.surveycontroller.android.core.model.QuestionMedia
 import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.core.network.UserAgents
-import org.json.JSONArray
-import org.json.JSONObject
+import com.surveycontroller.android.provider.integerField
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.random.Random
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Credamo 见数 API、签名与题目标准化。复刻 credamo/provider/{http_runtime,parser}.py。
@@ -242,7 +243,7 @@ object CredamoApi {
 
     private fun rawQuestionNum(q: JSONObject, fallback: Int): Int {
         for (k in listOf("qstNo", "questionNo", "qstNum", "sortNo")) {
-            Regex("\\d+").find(q.optString(k))?.let { return maxOf(1, it.value.toInt()) }
+            Regex("\\d+").find(q.optString(k))?.value?.toIntOrNull()?.let { return maxOf(1, it) }
         }
         return maxOf(1, fallback)
     }
@@ -270,8 +271,10 @@ object CredamoApi {
     fun standardize(rawQuestions: List<JSONObject>): Pair<List<SurveyQuestionMeta>, Map<Int, JSONObject>> {
         val metas = mutableListOf<SurveyQuestionMeta>()
         val rawByNum = HashMap<Int, JSONObject>()
+        val numbers = rawQuestions.mapIndexed { index, q -> rawQuestionNum(q, index + 1) }
+        val ordered = numbers.zipWithNext().all { it.first < it.second } && numbers.lastOrNull() != Int.MAX_VALUE
         rawQuestions.forEachIndexed { index, q ->
-            val num = rawQuestionNum(q, index + 1)
+            val num = if (ordered) numbers[index] else index + 1
             val providerType = rawProviderType(q)
             val questionType = rawQuestionType(q)
             val choices = asMappingList(q.opt("choices"))
@@ -303,7 +306,7 @@ object CredamoApi {
             metas.add(
                 SurveyQuestionMeta(
                     num = num,
-                    displayNum = num,
+                    displayNum = numbers[index],
                     title = title.ifEmpty { "Q$num" },
                     description = tip,
                     typeCode = providerTypeToCode(providerType),
@@ -324,7 +327,7 @@ object CredamoApi {
                     forcedTexts = forcedTexts,
                     multiMinLimit = multiMin,
                     multiMaxLimit = multiMax,
-                    required = truthy(q.opt("required")) || truthy(q.opt("mustAnswer")),
+                    required = truthy(q.opt("required")) || truthy(q.opt("mustAnswer")) || truthy(q.optJSONObject("setting")?.opt("isForceResponse")),
                     isRating = providerType == "scale",
                     ratingMax = if (providerType == "scale") optionTexts.size.coerceAtLeast(1) else 0,
                     questionMedia = buildQuestionMedia(q, isMatrix, optionTexts, rowTexts),
@@ -334,11 +337,13 @@ object CredamoApi {
             )
             rawByNum[num] = q
         }
-        return metas to rawByNum
+        return CredamoLogic.attach(metas, rawByNum) to rawByNum
     }
 
+    fun isPaused(detail: JSONObject) = detail.integerField("surveyStatus") == 1L
+
     fun surveyTitle(detail: JSONObject): String {
-        firstText(detail, "surveyTitle", "title", "name", "projectName").let { if (it.isNotEmpty()) return it }
+        firstText(detail, "surveyName", "surveyTitle", "title", "name", "projectName").let { if (it.isNotEmpty()) return it }
         detail.optJSONObject("survey")?.let { s ->
             firstText(s, "surveyTitle", "title", "name").let { if (it.isNotEmpty()) return it }
         }

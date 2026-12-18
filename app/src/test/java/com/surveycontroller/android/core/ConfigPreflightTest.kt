@@ -1029,6 +1029,23 @@ class ConfigPreflightTest {
     }
 
     @Test
+    fun onlyFullyCoveredQuestionsCanSkipTheAIConfiguration() {
+        val initial = draftOf(SurveyQuestionMeta(num = 1, title = "地点", typeCode = "1", textInputs = 1))
+        val draft = initial.copy(
+            params = RunParamsDraft(targetNum = 1),
+            questions = listOf(initial.questions.single().copy(useAiText = true)),
+        )
+        val sample = ReverseFillSample(1, mapOf(1 to ReverseFillAnswer("text", textValue = "甲")))
+        val spec = ReverseFillSpec(REVERSE_FILL_FORMAT_WJX_TEXT, 1, listOf(sample))
+        val options = ConfigPreflight.Options(reverseFillEnabled = true, reverseFillSampleCount = 1, reverseFillSpec = spec)
+        assertTrue(ConfigPreflight.validate(draft, options).canStart)
+        assertFalse(ConfigPreflight.validate(draft, options.copy(reverseFillEnabled = false)).canStart)
+        val partial = spec.copy(totalSamples = 2, samples = listOf(sample, ReverseFillSample(2, emptyMap())))
+        val report = ConfigPreflight.validate(draft, options.copy(reverseFillSampleCount = 2, reverseFillSpec = partial))
+        assertTrue(report.errors.any { it.title.contains("AI 填空尚未配置") })
+    }
+
+    @Test
     fun blocks_reverse_fill_when_selected_rows_are_less_than_target() {
         val draft = draftOf(
             SurveyQuestionMeta(num = 1, title = "选择", typeCode = "3", options = 2, optionTexts = listOf("A", "B")),

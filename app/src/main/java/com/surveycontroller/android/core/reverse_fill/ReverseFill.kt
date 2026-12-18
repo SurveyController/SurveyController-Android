@@ -40,7 +40,13 @@ data class ReverseFillSpec(
     val samples: List<ReverseFillSample>,
     val questionPlans: List<ReverseFillQuestionPlan> = emptyList(),
     val previewRows: List<ReverseFillPreviewRow> = emptyList(),
-)
+) {
+    val answerCounts: Map<Int, Int> = samples.asSequence().flatMap { it.answers.keys }
+        .groupingBy { it }.eachCount()
+
+    val fullyCovered: Set<Int> = answerCounts.filterValues { it == samples.size }.keys -
+        questionPlans.filter { it.status != REVERSE_FILL_STATUS_REVERSE }.map { it.questionNum }
+}
 
 /**
  * 反向填充：把已有问卷导出的 xlsx 回放为作答。复刻 software/core/reverse_fill。
