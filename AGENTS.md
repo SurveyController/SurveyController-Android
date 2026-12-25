@@ -125,7 +125,7 @@
 | 层 | 技术 | 说明 |
 |----|------|------|
 | 语言 | Kotlin 2.x | 对标官方 Python 3.13 |
-| UI | Jetpack Compose + Material 3 | 对标官方 PySide6（Qt） |
+| UI | Jetpack Compose + Miuix | 对标官方 PySide6（Qt），颜色/排版令牌仍复用 Material 3 的 ColorScheme 接口 |
 | 异步 | Kotlin Coroutines + Flow | 对标官方 asyncio |
 | HTTP | OkHttp | 对标官方 httpx |
 | HTML 解析 | Jsoup | 对标官方 BeautifulSoup |
@@ -163,6 +163,7 @@ android/
 │   │   │   │   │   └── credamo/   # Credamo 见数
 │   │   │   │   └── ui/            # Compose UI（重写，不移植 software/ui/）
 │   │   │   │       ├── components/  # 可复用组件
+│   │   │   │       ├── design/      # Miuix 兼容组件层
 │   │   │   │       ├── screens/    # 各页面
 │   │   │   │       └── theme/      # 主题
 │   │   │   ├── res/               # 资源（图片、字符串、主题）

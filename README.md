@@ -9,10 +9,10 @@
   </p>
   <p><a href="#下载安装">安装说明</a> · <a href="#功能特性">功能特性</a> · <a href="#交流与贡献">交流与贡献</a></p>
   <p>
-    <a href="static/screenshot/workspace-light.png"><img src="static/screenshot/workspace-light.png" alt="Android 浅色工作台，显示问卷链接输入、扫码与配置导入入口" width="228"></a>
-    <a href="static/screenshot/workspace-dark.png"><img src="static/screenshot/workspace-dark.png" alt="Android 深色工作台，显示问卷链接输入、扫码与配置导入入口" width="228"></a>
+    <a href="static/screenshot/workspace-light.png"><img src="static/screenshot/workspace-light.png" alt="Miuix 风格的 Android 浅色工作台，显示问卷链接输入、扫码与配置导入入口" width="228"></a>
+    <a href="static/screenshot/workspace-dark.png"><img src="static/screenshot/workspace-dark.png" alt="Miuix 风格的 Android 深色工作台，显示问卷链接输入、扫码与配置导入入口" width="228"></a>
   </p>
-  <p><sub>v2.2.0 · Android 浅色与深色工作台</sub></p>
+  <p><sub>Miuix 工作台 · 浅色与深色</sub></p>
 </div>
 
 > [!IMPORTANT]
@@ -29,7 +29,7 @@
 | 从 Excel 反填 | 支持 | — | — |
 | 设置作答日期窗口 | — | — | 支持 |
 
-Android 端使用 Kotlin 和 Jetpack Compose，支持配置导入导出、任务暂停与恢复和运行日志。任务参数可调整并发、提交间隔、代理地区和设备类型，量表题支持信度计划。配置文件可用于在桌面端和移动端之间迁移设置，具体可用项受问卷平台和题型影响。
+Android 端使用 Kotlin、Jetpack Compose 与 Miuix 设计系统，支持配置导入导出、任务暂停与恢复和运行日志。任务参数可调整并发、提交间隔、代理地区和设备类型，量表题支持信度计划。配置文件可用于在桌面端和移动端之间迁移设置，具体可用项受问卷平台和题型影响。
 
 工作台支持分区配置、题目搜索和离线试跑。使用同一份配置和随机种子，可以在本机复现最多 20 份样例。从逐题答案、选项分布或配置检查结果中，可以直接跳回对应题目。试跑只生成本地预览，AI 填空显示占位文本。
 
@@ -72,6 +72,7 @@ cd SurveyController-Android
 - 遇到问题时，请提供应用版本、Android 版本、复现步骤和预期结果。分享截图或日志前请隐去密钥和问卷数据。 [GitHub Issues](https://github.com/SurveyController/SurveyController-Android/issues)
 - 欢迎贡献题型适配、移动端交互和测试用例。提交 PR 时请写明改动和验证方式。
 - 开发者可以从上游核心库了解平台和题型的适配方式。 [surveycore-py](https://github.com/SurveyController/surveycore-py)
+- 界面基于 [compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix) 构建。
 - QQ 交流群 **346131215**。
 
 <img src="app/src/main/res/drawable-nodpi/community_qr.webp" alt="SurveyController QQ 交流群二维码" width="152">

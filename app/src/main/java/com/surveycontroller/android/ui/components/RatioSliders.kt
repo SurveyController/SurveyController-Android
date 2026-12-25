@@ -15,14 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +28,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.surveycontroller.android.ui.design.AlertDialog
+import com.surveycontroller.android.ui.design.Icon
+import com.surveycontroller.android.ui.design.OutlinedTextField
+import com.surveycontroller.android.ui.design.Slider
+import com.surveycontroller.android.ui.design.Text
+import com.surveycontroller.android.ui.design.TextButton
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.IconButton
 
 /**
  * 联动占比滑块组：拖动任一项，其余「未锁定」项按原比例自动补足，总和恒为 100%，实时显示百分比。

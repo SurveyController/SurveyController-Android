@@ -3,6 +3,7 @@ package com.surveycontroller.android.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -11,10 +12,15 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.surveycontroller.android.ui.design.LocalStudioContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
+import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLightColorScheme
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF2D50CB),
@@ -111,6 +117,65 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(26.dp),
 )
 
+/**
+ * 将应用既有配色映射到 Miuix 的色彩角色。
+ *
+ * 业务层仍沿用应用原来的语义色（错误、成功等），而所有 Miuix 控件都从
+ * [MiuixTheme] 取色，因此两套令牌必须在同一份调色板下保持一致。
+ */
+private fun ColorScheme.toMiuixColors(dark: Boolean) = (if (dark) {
+    miuixDarkColorScheme()
+} else {
+    miuixLightColorScheme()
+}).copy(
+    primary = primary,
+    onPrimary = onPrimary,
+    primaryVariant = primary,
+    onPrimaryVariant = onPrimaryContainer,
+    disabledPrimary = primaryContainer,
+    disabledOnPrimary = onPrimaryContainer,
+    disabledPrimaryButton = primaryContainer,
+    disabledOnPrimaryButton = onPrimaryContainer,
+    disabledPrimarySlider = primaryContainer,
+    primaryContainer = primaryContainer,
+    onPrimaryContainer = onPrimaryContainer,
+    secondary = secondary,
+    onSecondary = onSecondary,
+    secondaryVariant = secondaryContainer,
+    onSecondaryVariant = onSecondaryContainer,
+    disabledSecondary = surfaceVariant,
+    disabledOnSecondary = onSurfaceVariant,
+    disabledSecondaryVariant = surfaceVariant,
+    disabledOnSecondaryVariant = onSurfaceVariant,
+    secondaryContainer = surfaceContainerHigh,
+    onSecondaryContainer = onSurfaceVariant,
+    secondaryContainerVariant = surfaceContainer,
+    onSecondaryContainerVariant = onSurfaceVariant,
+    tertiaryContainer = primaryContainer,
+    onTertiaryContainer = onPrimaryContainer,
+    tertiaryContainerVariant = surfaceContainerHigh,
+    background = background,
+    onBackground = onBackground,
+    onBackgroundVariant = onSurfaceVariant,
+    surface = surface,
+    onSurface = onSurface,
+    surfaceVariant = surfaceVariant,
+    onSurfaceSecondary = onSurfaceVariant,
+    onSurfaceVariantSummary = onSurfaceVariant.copy(alpha = 0.82f),
+    onSurfaceVariantActions = onSurfaceVariant.copy(alpha = 0.72f),
+    disabledOnSurface = onSurfaceVariant.copy(alpha = 0.48f),
+    outline = outline,
+    dividerLine = outlineVariant,
+    surfaceContainer = surfaceContainer,
+    onSurfaceContainer = onSurface,
+    onSurfaceContainerVariant = onSurfaceVariant,
+    surfaceContainerHigh = surfaceContainerHigh,
+    onSurfaceContainerHigh = onSurfaceVariant,
+    surfaceContainerHighest = surfaceContainerHighest,
+    onSurfaceContainerHighest = onSurface,
+    windowDimming = Color.Black.copy(alpha = if (dark) 0.6f else 0.3f),
+)
+
 @Composable
 fun SurveyControllerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -119,18 +184,26 @@ fun SurveyControllerTheme(
 ) {
     val context = LocalContext.current
     val useDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = when {
-        useDynamicColor ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        darkTheme -> DarkColors
-        else -> LightColors
+    val colorScheme = remember(darkTheme, useDynamicColor, context) {
+        when {
+            useDynamicColor ->
+                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            darkTheme -> DarkColors
+            else -> LightColors
+        }
     }
+    val miuixColors = remember(colorScheme, darkTheme) { colorScheme.toMiuixColors(darkTheme) }
+
     CompositionLocalProvider(LocalChromeDarkTheme provides (darkTheme && !useDynamicColor)) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = AppTypography,
-            shapes = AppShapes,
-            content = content,
-        )
+        MiuixTheme(colors = miuixColors) {
+            CompositionLocalProvider(LocalStudioContentColor provides miuixColors.onBackground) {
+                MaterialTheme(
+                    colorScheme = colorScheme,
+                    typography = AppTypography,
+                    shapes = AppShapes,
+                    content = content,
+                )
+            }
+        }
     }
 }

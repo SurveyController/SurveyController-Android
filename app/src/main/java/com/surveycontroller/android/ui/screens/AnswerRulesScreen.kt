@@ -1,31 +1,27 @@
 package com.surveycontroller.android.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,14 +29,19 @@ import com.surveycontroller.android.core.model.QuestionEntryType
 import com.surveycontroller.android.data.QuestionConfigDraft
 import com.surveycontroller.android.ui.MainViewModel
 import com.surveycontroller.android.ui.components.StudioCard
-import com.surveycontroller.android.ui.components.StudioTopBar
 import com.surveycontroller.android.ui.components.StudioHeading
+import com.surveycontroller.android.ui.components.StudioTopBar
+import com.surveycontroller.android.ui.design.Button
+import com.surveycontroller.android.ui.design.FilterChip
+import com.surveycontroller.android.ui.design.Icon
+import com.surveycontroller.android.ui.design.Text
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 /**
  * 条件规则可视化编辑器：当条件题选中/未选某些选项时，约束目标题必选/禁选某些选项。
  * 对应桌面端的条件规则配置，数据写入 draft.answerRules，运行时由 ConsistencyEngine 生效。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnswerRulesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val state by viewModel.workbench.collectAsState()
@@ -60,8 +61,9 @@ fun AnswerRulesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 QuestionEntryType.SCALE, QuestionEntryType.SCORE, QuestionEntryType.MATRIX,
             )
         }
+        Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            Modifier.fillMaxSize().padding(inner),
+            Modifier.widthIn(max = 720.dp).fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -73,10 +75,10 @@ fun AnswerRulesScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 RuleCard(rule, eligible) { viewModel.removeAnswerRule(index) }
             }
         }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RuleBuilder(questions: List<QuestionConfigDraft>, onAdd: (Map<String, Any?>) -> Unit) {
     if (questions.size < 2) {
@@ -158,7 +160,7 @@ private fun RuleBuilder(questions: List<QuestionConfigDraft>, onAdd: (Map<String
 private fun defaultRowIndex(q: QuestionConfigDraft): Int? =
     if (q.entryType == QuestionEntryType.MATRIX) 0 else null
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun QuestionChips(questions: List<QuestionConfigDraft>, selected: QuestionConfigDraft, onSelect: (QuestionConfigDraft) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -172,7 +174,7 @@ private fun QuestionChips(questions: List<QuestionConfigDraft>, selected: Questi
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RowChips(q: QuestionConfigDraft, selected: Int?, onSelect: (Int?) -> Unit) {
     if (q.entryType != QuestionEntryType.MATRIX) return
@@ -191,7 +193,7 @@ private fun RowChips(q: QuestionConfigDraft, selected: Int?, onSelect: (Int?) ->
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun OptionChips(q: QuestionConfigDraft, selected: androidx.compose.runtime.snapshots.SnapshotStateList<Int>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -5,10 +5,11 @@ import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,43 +21,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,11 +49,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.surveycontroller.android.core.model.SurveyQuestionMeta
 import com.surveycontroller.android.core.model.QuestionEntryType
+import com.surveycontroller.android.core.model.SurveyQuestionMeta
+import com.surveycontroller.android.core.questions.TextValues
 import com.surveycontroller.android.core.reverse_fill.REVERSE_FILL_STATUS_REVERSE
 import com.surveycontroller.android.core.reverse_fill.ReverseFillSpec
-import com.surveycontroller.android.core.questions.TextValues
 import com.surveycontroller.android.data.ConfigCompiler
 import com.surveycontroller.android.data.ConfigPreflight
 import com.surveycontroller.android.data.QuestionConfigDraft
@@ -76,25 +61,36 @@ import com.surveycontroller.android.data.supportsBulkDimension
 import com.surveycontroller.android.provider.SurveyProviderType
 import com.surveycontroller.android.ui.MainViewModel
 import com.surveycontroller.android.ui.WorkbenchState
-import com.surveycontroller.android.ui.components.StudioCard
-import com.surveycontroller.android.ui.components.StudioHeading
-import com.surveycontroller.android.ui.components.StudioTopBar
 import com.surveycontroller.android.ui.components.HitRateBar
 import com.surveycontroller.android.ui.components.LabeledSlider
 import com.surveycontroller.android.ui.components.RatioSliders
+import com.surveycontroller.android.ui.components.StudioCard
+import com.surveycontroller.android.ui.components.StudioHeading
+import com.surveycontroller.android.ui.components.StudioTopBar
 import com.surveycontroller.android.ui.components.WeightEditor
 import com.surveycontroller.android.ui.components.evenSplit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.net.URL
-import kotlin.math.roundToInt
+import com.surveycontroller.android.ui.components.studioSuccessColor
+import com.surveycontroller.android.ui.design.Button
+import com.surveycontroller.android.ui.design.FilterChip
+import com.surveycontroller.android.ui.design.Icon
+import com.surveycontroller.android.ui.design.OutlinedButton
+import com.surveycontroller.android.ui.design.OutlinedTextField
+import com.surveycontroller.android.ui.design.Slider
+import com.surveycontroller.android.ui.design.Surface
+import com.surveycontroller.android.ui.design.Switch
+import com.surveycontroller.android.ui.design.Text
+import com.surveycontroller.android.ui.design.TextButton
 import com.surveycontroller.android.ui.theme.ChromeDarkColors
 import com.surveycontroller.android.ui.theme.LocalChromeDarkTheme
-import com.surveycontroller.android.ui.components.studioSuccessColor
+import java.net.URL
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 private enum class ConfigSection(val label: String) { QUESTIONS("题目"), PARAMETERS("运行参数"), CHECK("检查") }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> Unit, onEditRules: () -> Unit) {
     val state by viewModel.workbench.collectAsState()
@@ -175,16 +171,12 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
 
         Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 5.dp)) {
-                    ConfigSection.entries.forEachIndexed { index, tab ->
-                        SegmentedButton(
-                            selected = section == tab,
-                            onClick = { section = tab },
-                            shape = SegmentedButtonDefaults.itemShape(index, ConfigSection.entries.size),
-                            label = { Text(tab.label) },
-                        )
-                    }
-                }
+                com.surveycontroller.android.ui.design.StudioSegmentedTabs(
+                    items = ConfigSection.entries.map { it.label },
+                    selectedIndex = section.ordinal,
+                    onSelect = { section = ConfigSection.entries[it] },
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 5.dp),
+                )
                 when (section) {
                     ConfigSection.QUESTIONS -> {
                         val query = search.trim()
@@ -219,7 +211,7 @@ fun ConfigureScreen(viewModel: MainViewModel, onBack: () -> Unit, onRun: () -> U
                                     )
                                     TypeFilterRow(draft, typeFilter) { typeFilter = it }
                                     if (logicNumbers.isNotEmpty()) {
-                                        androidx.compose.material3.FilterChip(
+                                        FilterChip(
                                             selected = logicOnly,
                                             onClick = { logicOnly = !logicOnly },
                                             label = { Text("只看有跳题或显示条件的题目（" + logicNumbers.size + "）") },
@@ -436,13 +428,13 @@ private fun DimensionBulkRow(draft: com.surveycontroller.android.data.SurveyConf
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 suggestions.take(8).forEach { name ->
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = false,
                         onClick = { viewModel.bulkApplyDimension(name) },
                         label = { Text("应用 $name") },
                     )
                 }
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = false,
                     onClick = { viewModel.bulkApplyDimension(null) },
                     label = { Text("清空") },
@@ -469,15 +461,15 @@ private fun DimensionBulkRow(draft: com.surveycontroller.android.data.SurveyConf
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun TypeFilterRow(draft: com.surveycontroller.android.data.SurveyConfigDraft, selected: QuestionEntryType?, onSelect: (QuestionEntryType?) -> Unit) {
     val types = draft.questions.map { it.entryType }.distinct()
     if (types.size <= 1) return
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        androidx.compose.material3.FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("全部") })
+        FilterChip(selected = selected == null, onClick = { onSelect(null) }, label = { Text("全部") })
         types.forEach { t ->
-            androidx.compose.material3.FilterChip(
+            FilterChip(
                 selected = selected == t,
                 onClick = { onSelect(if (selected == t) null else t) },
                 label = { Text(entryTypeLabel(t)) },
@@ -571,17 +563,17 @@ private fun RunParamsCard(viewModel: MainViewModel) {
             }
             if (params.randomProxyIpEnabled) {
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = params.proxySource == "default",
                         onClick = { viewModel.updateParams { it.copy(proxySource = "default") } },
                         label = { Text("默认源") },
                     )
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = params.proxySource == "benefit",
                         onClick = { viewModel.updateParams { it.copy(proxySource = "benefit") } },
                         label = { Text("限时福利") },
                     )
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = params.proxySource == "custom",
                         onClick = { viewModel.updateParams { it.copy(proxySource = "custom") } },
                         label = { Text("自定义") },
@@ -834,7 +826,7 @@ private fun ReverseFillFormatRow(current: String, onSelect: (String) -> Unit) {
         Text("反填识别格式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             formats.forEach { (value, label) ->
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = current == value,
                     onClick = { onSelect(value) },
                     label = { Text(label) },
@@ -951,7 +943,7 @@ private fun QuestionCard(
                             val prob = q.multiProbabilities.getOrElse(i) { 50.0 }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(opt.ifEmpty { "选项 ${i + 1}" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                androidx.compose.material3.Slider(
+                                Slider(
                                     value = prob.toFloat(),
                                     onValueChange = { v -> update { d -> d.copy(multiProbabilities = d.multiProbabilities.toMutableList().also { if (i in it.indices) it[i] = v.toDouble() }) } },
                                     valueRange = 0f..100f,
@@ -1060,13 +1052,13 @@ private fun DimensionEditor(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 suggestions.take(8).forEach { name ->
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = q.dimension == name,
                         onClick = { update { it.copy(dimension = name) } },
                         label = { Text(name) },
                     )
                 }
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = q.dimension.isNullOrBlank(),
                     onClick = { update { it.copy(dimension = null) } },
                     label = { Text("未分组") },
@@ -1141,8 +1133,9 @@ private fun QuestionMediaPreview(meta: SurveyQuestionMeta?) {
 
 @Composable
 private fun QuestionMediaRow(scopeLabel: String, label: String, sourceUrl: String) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, sourceUrl) {
-        value = withContext(Dispatchers.IO) { loadPreviewBitmap(sourceUrl) }
+    var bitmap by remember(sourceUrl) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(sourceUrl) {
+        bitmap = withContext(Dispatchers.IO) { loadPreviewBitmap(sourceUrl) }
     }
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         if (bitmap != null) {
@@ -1307,17 +1300,17 @@ private fun DistributionModeRow(mode: String, onSelect: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        androidx.compose.material3.FilterChip(
+        FilterChip(
             selected = mode == "random",
             onClick = { onSelect("random") },
             label = { Text("完全随机") },
         )
-        androidx.compose.material3.FilterChip(
+        FilterChip(
             selected = mode == "weighted",
             onClick = { onSelect("weighted") },
             label = { Text("按权重随机") },
         )
-        androidx.compose.material3.FilterChip(
+        FilterChip(
             selected = mode == "custom",
             onClick = { onSelect("custom") },
             label = { Text("自定义配比") },
@@ -1332,13 +1325,13 @@ private fun BiasPresetRow(current: String, onSelect: (String) -> Unit) {
         Text("倾向预设（一键生成配比）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             com.surveycontroller.android.core.questions.TendencyWeights.PRESETS.forEach { (value, label) ->
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = current == value,
                     onClick = { onSelect(value) },
                     label = { Text(label) },
                 )
             }
-            androidx.compose.material3.FilterChip(
+            FilterChip(
                 selected = current == "custom",
                 onClick = { },
                 enabled = current == "custom",
@@ -1364,13 +1357,13 @@ private fun TextAnswerEditor(q: QuestionConfigDraft, update: ((QuestionConfigDra
         Text("填空答案模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TEXT_MODES.forEach { (value, label) ->
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = q.textMode == value && !q.useAiText,
                     onClick = { update { it.copy(textMode = value, useAiText = false) } },
                     label = { Text(label) },
                 )
             }
-            androidx.compose.material3.FilterChip(
+            FilterChip(
                 selected = q.useAiText,
                 onClick = { update { it.copy(useAiText = !it.useAiText) } },
                 label = { Text("AI 生成") },
@@ -1499,7 +1492,7 @@ private fun MultiTextBlankEditor(q: QuestionConfigDraft, update: ((QuestionConfi
                 modifier = Modifier.padding(top = 8.dp),
             )
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                androidx.compose.material3.FilterChip(
+                FilterChip(
                     selected = aiEnabled,
                     onClick = {
                         update { draft ->
@@ -1512,7 +1505,7 @@ private fun MultiTextBlankEditor(q: QuestionConfigDraft, update: ((QuestionConfi
                     label = { Text("AI 生成") },
                 )
                 MULTI_TEXT_BLANK_MODES.forEach { (value, label) ->
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = !aiEnabled && mode == value,
                         enabled = !aiEnabled,
                         onClick = {

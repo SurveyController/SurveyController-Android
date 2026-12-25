@@ -1,27 +1,15 @@
 package com.surveycontroller.android.ui
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -29,6 +17,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.surveycontroller.android.ui.components.StudioBottomBar
+import com.surveycontroller.android.ui.components.StudioTabItem
 import com.surveycontroller.android.ui.screens.AboutScreen
 import com.surveycontroller.android.ui.screens.AnswerRulesScreen
 import com.surveycontroller.android.ui.screens.ConfigureScreen
@@ -36,9 +26,8 @@ import com.surveycontroller.android.ui.screens.HomeScreen
 import com.surveycontroller.android.ui.screens.IpUsageScreen
 import com.surveycontroller.android.ui.screens.RunScreen
 import com.surveycontroller.android.ui.screens.ScanScreen
-import com.surveycontroller.android.ui.theme.ChromeDarkColors
-import com.surveycontroller.android.ui.theme.LocalChromeDarkTheme
 import com.surveycontroller.android.ui.screens.SettingsScreen
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 object Routes {
     const val HOME = "home"
@@ -51,67 +40,38 @@ object Routes {
     const val IP_USAGE = "ip_usage"
 }
 
-private data class TabItem(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
-
 @Composable
 fun AppNavigation(viewModel: MainViewModel = hiltViewModel(), navigationLabelVisible: Boolean = true) {
     val navController = rememberNavController()
     val tabs = listOf(
-        TabItem(Routes.HOME, "工作台", Icons.Filled.Dashboard),
-        TabItem(Routes.SETTINGS, "设置", Icons.Filled.Settings),
-        TabItem(Routes.ABOUT, "关于", Icons.Filled.Info),
+        StudioTabItem(Routes.HOME, "工作台", Icons.Filled.Dashboard),
+        StudioTabItem(Routes.SETTINGS, "设置", Icons.Filled.Settings),
+        StudioTabItem(Routes.ABOUT, "关于", Icons.Filled.Info),
     )
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showBottomBar = currentRoute in tabs.map { it.route }
-
-    val chromeDark = LocalChromeDarkTheme.current
-    val navigationSurface = if (chromeDark) ChromeDarkColors.toolbar else MaterialTheme.colorScheme.surfaceContainerHigh
-    val inactiveNavigation = if (chromeDark) ChromeDarkColors.muted else MaterialTheme.colorScheme.onSurfaceVariant
+    val selectedTab = tabs.firstOrNull { tab ->
+        backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 7.dp),
-                        shape = RoundedCornerShape(25.dp),
-                        color = navigationSurface,
-                    ) {
-                        NavigationBar(
-                            modifier = Modifier.height(66.dp),
-                            containerColor = navigationSurface,
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                        ) {
-                            tabs.forEach { tab ->
-                                val selected = backStack?.destination?.hierarchy?.any { it.route == tab.route } == true
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = if (navigationLabelVisible) ({
-                                        Text(tab.label, style = MaterialTheme.typography.labelMedium)
-                                    }) else null,
-                                    colors = NavigationBarItemDefaults.colors(
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        unselectedIconColor = inactiveNavigation,
-                                        unselectedTextColor = inactiveNavigation,
-                                    ),
-                                )
-                            }
+                StudioBottomBar(
+                    items = tabs,
+                    selectedRoute = selectedTab?.route,
+                    showLabels = navigationLabelVisible,
+                    onSelect = { tab ->
+                        navController.navigate(tab.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
                         }
-                    }
-                }
+                    },
+                )
             }
         },
     ) { inner ->

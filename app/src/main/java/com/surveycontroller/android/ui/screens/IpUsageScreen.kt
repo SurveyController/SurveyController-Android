@@ -10,13 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -31,9 +28,13 @@ import androidx.compose.ui.unit.dp
 import com.surveycontroller.android.core.network.MonotoneCubic
 import com.surveycontroller.android.ui.MainViewModel
 import com.surveycontroller.android.ui.components.StudioCard
-import com.surveycontroller.android.ui.components.studioFeature
 import com.surveycontroller.android.ui.components.StudioTopBar
-import androidx.compose.material3.Scaffold
+import com.surveycontroller.android.ui.components.studioFeature
+import com.surveycontroller.android.ui.design.CircularProgressIndicator
+import com.surveycontroller.android.ui.design.Icon
+import com.surveycontroller.android.ui.design.Text
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 /**
  * IP 使用记录页。1:1 对齐桌面端 ip_usage_page：每日提取 IP 数折线图 + IP 池剩余数量。
@@ -58,8 +59,9 @@ fun IpUsageScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             })
         },
     ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
         Column(
-            Modifier.fillMaxSize().padding(inner).padding(16.dp),
+            Modifier.widthIn(max = 720.dp).fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -114,6 +116,7 @@ fun IpUsageScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+        }
         }
     }
 }

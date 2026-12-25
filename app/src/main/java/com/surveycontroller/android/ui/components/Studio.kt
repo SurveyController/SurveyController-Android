@@ -7,24 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardColors
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,12 +26,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.surveycontroller.android.ui.design.Icon
+import com.surveycontroller.android.ui.design.Surface
+import com.surveycontroller.android.ui.design.Text
 import com.surveycontroller.android.ui.theme.ChromeDarkColors
 import com.surveycontroller.android.ui.theme.LocalChromeDarkTheme
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 
 internal val distributionColors = listOf(
-    Color(0xFF4D68C9), Color(0xFF8795C2), Color(0xFFB08C80), Color(0xFF748392),
-    Color(0xFF8573A6), Color(0xFFB89F77), Color(0xFF55738C), Color(0xFF9D8B91),
+    Color(0xFF4D68C9), Color(0xFF63A6A1), Color(0xFFC28A66), Color(0xFF748392),
+    Color(0xFF8D73B1), Color(0xFFB89F77), Color(0xFF55738C), Color(0xFFAD8296),
 )
 
 @Composable
@@ -45,38 +47,49 @@ internal fun studioSuccessColor(): Color =
     if (LocalChromeDarkTheme.current) ChromeDarkColors.success else Color(0xFF237246)
 
 @Composable
-internal fun Modifier.studioFeature(): Modifier {
-    val shape = MaterialTheme.shapes.extraLarge
-    val surface = background(MaterialTheme.colorScheme.surfaceContainerLow, shape)
-    return if (LocalChromeDarkTheme.current) surface
-    else surface.border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
-}
+internal fun Modifier.studioFeature(): Modifier =
+    background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(24.dp))
 
+/**
+ * Miuix 卡片，统一应用的圆角、留白和层级。
+ *
+ * @param color 卡片底色；报警或强调场景可传入错误色容器。
+ */
 @Composable
 internal fun StudioCard(
     modifier: Modifier = Modifier,
-    colors: CardColors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ),
-    border: BorderStroke? = if (LocalChromeDarkTheme.current) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    border: BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier = modifier, shape = MaterialTheme.shapes.large, colors = colors, border = border, content = content)
+    Card(
+        modifier = if (border != null) {
+            modifier.border(border.width, border.brush, SmoothRoundedCornerShape(22.dp))
+        } else {
+            modifier
+        },
+        cornerRadius = 22.dp,
+        insideMargin = PaddingValues(0.dp),
+        color = color,
+        content = content,
+    )
 }
 
 @Composable
 internal fun StudioEmblem(icon: ImageVector) {
-    val shape = RoundedCornerShape(13.dp)
     val chromeDark = LocalChromeDarkTheme.current
-    val colors = MaterialTheme.colorScheme
-    val background = if (chromeDark) ChromeDarkColors.emblem else colors.primaryContainer
-    val foreground = if (chromeDark) ChromeDarkColors.emblemInk else colors.onPrimaryContainer
+    val background = if (chromeDark) ChromeDarkColors.emblem else MaterialTheme.colorScheme.primaryContainer
+    val foreground = if (chromeDark) ChromeDarkColors.emblemInk else MaterialTheme.colorScheme.onPrimaryContainer
     Box(
-        Modifier.size(42.dp).background(background, shape),
+        Modifier.size(42.dp).background(background, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = foreground,
-            modifier = Modifier.size(21.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = foreground,
+            modifier = Modifier.size(21.dp),
+        )
     }
 }
 
@@ -90,12 +103,20 @@ internal fun StudioHeading(title: String, subtitle: String? = null, icon: ImageV
         if (icon != null) StudioEmblem(icon)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.headlineMedium)
-            if (subtitle != null) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 统一的沉浸式双层标题栏：返回键 + 标题 +（可选）副标题 + 右侧操作。
+ */
 @Composable
 internal fun StudioTopBar(
     title: String,
@@ -103,24 +124,49 @@ internal fun StudioTopBar(
     subtitle: String? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val chromeDark = LocalChromeDarkTheme.current
-    TopAppBar(
-        title = {
-            Column {
-                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f).padding(start = 2.dp, end = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    content = actions,
+                )
             }
-        },
-        actions = actions,
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = if (chromeDark) ChromeDarkColors.toolbar else MaterialTheme.colorScheme.background,
-        ),
-    )
+        }
+    }
 }

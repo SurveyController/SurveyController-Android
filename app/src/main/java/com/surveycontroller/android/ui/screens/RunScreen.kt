@@ -1,5 +1,7 @@
 package com.surveycontroller.android.ui.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,40 +12,37 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.surveycontroller.android.core.engine.RunStatus
 import com.surveycontroller.android.core.engine.SlotStatus
 import com.surveycontroller.android.ui.MainViewModel
 import com.surveycontroller.android.ui.components.StudioCard
-import com.surveycontroller.android.ui.components.studioFeature
 import com.surveycontroller.android.ui.components.StudioTopBar
+import com.surveycontroller.android.ui.components.studioFeature
 import com.surveycontroller.android.ui.components.studioSuccessColor
+import com.surveycontroller.android.ui.design.Button
+import com.surveycontroller.android.ui.design.ButtonDefaults
+import com.surveycontroller.android.ui.design.OutlinedButton
+import com.surveycontroller.android.ui.design.Text
+import top.yukonga.miuix.kmp.basic.Scaffold
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RunScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val progress by viewModel.runProgress.collectAsState()
@@ -51,8 +50,9 @@ fun RunScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { StudioTopBar("运行控制台", onBack) },
     ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            Modifier.fillMaxSize().padding(inner),
+            Modifier.widthIn(max = 720.dp).fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -65,6 +65,7 @@ fun RunScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             }
             item { Text("运行日志", style = MaterialTheme.typography.titleSmall) }
             item { LogCard(progress.recentLogs) }
+        }
         }
     }
 }

@@ -4,19 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,14 +26,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.surveycontroller.android.core.questions.OfflineRehearsal
 import com.surveycontroller.android.ui.MainViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import com.surveycontroller.android.ui.components.StudioCard
 import com.surveycontroller.android.ui.components.StudioEmblem
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
+import com.surveycontroller.android.ui.design.Button
+import com.surveycontroller.android.ui.design.FilterChip
+import com.surveycontroller.android.ui.design.LinearProgressIndicator
+import com.surveycontroller.android.ui.design.OutlinedTextField
+import com.surveycontroller.android.ui.design.Surface
+import com.surveycontroller.android.ui.design.Text
+import com.surveycontroller.android.ui.design.TextButton
 import com.surveycontroller.android.ui.theme.ChromeDarkColors
 import com.surveycontroller.android.ui.theme.LocalChromeDarkTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun OfflineRehearsalDialog(
@@ -58,7 +58,7 @@ internal fun OfflineRehearsalDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.90f),
+            modifier = Modifier.fillMaxWidth(0.94f).heightIn(min = 260.dp, max = 760.dp),
             shape = MaterialTheme.shapes.extraLarge,
             color = if (LocalChromeDarkTheme.current) ChromeDarkColors.popup else MaterialTheme.colorScheme.background,
         ) {

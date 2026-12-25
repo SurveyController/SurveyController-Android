@@ -5,23 +5,20 @@ import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,9 +36,14 @@ import androidx.compose.ui.unit.dp
 import com.surveycontroller.android.R
 import com.surveycontroller.android.app.AppVersion
 import com.surveycontroller.android.ui.MainViewModel
-import com.surveycontroller.android.ui.components.ZoomableImageDialog
 import com.surveycontroller.android.ui.components.StudioCard
+import com.surveycontroller.android.ui.components.ZoomableImageDialog
 import com.surveycontroller.android.ui.components.studioFeature
+import com.surveycontroller.android.ui.design.Button
+import com.surveycontroller.android.ui.design.CircularProgressIndicator
+import com.surveycontroller.android.ui.design.Icon
+import com.surveycontroller.android.ui.design.OutlinedButton
+import com.surveycontroller.android.ui.design.Text
 
 private data class Contributor(val name: String, val url: String)
 
@@ -65,8 +67,9 @@ fun AboutScreen(viewModel: MainViewModel) {
     fun open(url: String) = context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     val repoUrl = "https://github.com/${AppVersion.GITHUB_OWNER}/${AppVersion.GITHUB_REPO}"
 
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
+        Modifier.widthIn(max = 720.dp).fillMaxWidth().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -83,16 +86,13 @@ fun AboutScreen(viewModel: MainViewModel) {
         }
 
         // 免责声明警示条
-        StudioCard(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-        ) {
+        StudioCard(Modifier.fillMaxWidth()) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(22.dp))
+                Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
                 Text(
                     "本项目仅供学习交流使用，开源以供研究软件原理，禁止用于任何恶意滥用行为。",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(start = 10.dp),
                 )
             }
@@ -220,6 +220,7 @@ fun AboutScreen(viewModel: MainViewModel) {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
         )
+    }
     }
 
     if (showTerms) TermsDialog(onDismiss = { showTerms = false })
