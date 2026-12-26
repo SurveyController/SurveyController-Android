@@ -7,7 +7,7 @@
     <a href="https://github.com/SurveyController/SurveyController-Android/releases/latest"><img src="https://img.shields.io/github/v/release/SurveyController/SurveyController-Android?label=Android%20Release" alt="前往 GitHub 下载 Android APK"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="查看 GPL-3.0 许可证"></a>
   </p>
-  <p><a href="https://shiaho.sbs/surveycontroller/">项目官网</a> · <a href="#下载安装">安装说明</a> · <a href="#功能特性">功能特性</a> · <a href="#交流与贡献">交流与贡献</a></p>
+  <p><a href="https://shiaho.sbs/surveycontroller/">项目官网</a> · <a href="https://github.com/SurveyController/SurveyController">官方 Windows 版</a> · <a href="https://surveydoc.hungrym0.com/">官方文档</a> · <a href="#下载安装">安装说明</a> · <a href="#功能特性">功能特性</a> · <a href="#交流与贡献">交流与贡献</a></p>
   <p>
     <a href="static/screenshot/workspace-light.png"><img src="static/screenshot/workspace-light.png" alt="Miuix 风格的 Android 浅色工作台，显示问卷链接输入、扫码与配置导入入口" width="228"></a>
     <a href="static/screenshot/workspace-dark.png"><img src="static/screenshot/workspace-dark.png" alt="Miuix 风格的 Android 深色工作台，显示问卷链接输入、扫码与配置导入入口" width="228"></a>
